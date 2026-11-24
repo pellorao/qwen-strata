@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "cuda_arch": 86,
+  "cuda_arch": 89,
   "models": [
     "IQ3_XXS"
   ],
@@ -36,12 +36,12 @@
   "listen_interface": "vEthernet (WSL",
   "port": 8000,
   "hardware": {
-    "gpu": "NVIDIA RTX 3080 Ti",
-    "vram_gib": 12,
-    "cpu": "Intel Core i9-13900",
+    "gpu": "NVIDIA RTX 4070 Ti SUPER",
+    "vram_gib": 16,
+    "cpu": "Intel Core i9-14900K",
     "ram_gib": 64
   },
-  "qualification": "User selected23/all after current-version Q2_0 affinity6-instance and worker9-instance comparisons. Short-task evidence only; RAM/VRAM and long Reviewer calibration remain pending.",
+  "qualification": "RTX 4070 Ti SUPER 16 GB (sm_89, 240 W), i9-14900K (24C/32T), 64 GB RAM takeover baseline; v0.2.19 assets staged, .venv rebuild and hardware re-tuning pending.",
   "installation_defaults": {
     "reasoning_effort": "high",
     "reasoning_budget_tokens": 8192,

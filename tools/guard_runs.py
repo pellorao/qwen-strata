@@ -1,4 +1,4 @@
-"""Run registry and start-rate net of the local usage guard (~/.claude/lib/usage_guard.py), for scripts that start a model process.
+"""Run registry and start-rate net of the local usage guard (~/.claude/lib/usage_guard.py or ~/.gemini/lib/usage_guard.py), for scripts that start a model process.
 
 The library exists on the maintainer's machine only; where it is missing every call here does nothing, so the project still runs
 elsewhere. `registered` shows the run on the status page while it goes; `rate` stops a script that starts model processes over and
@@ -8,7 +8,17 @@ import importlib
 import os
 import sys
 
-LIB = os.path.expanduser('~/.claude/lib')
+
+def _default_lib_dir():
+    """Return the first local runtime lib directory that contains usage_guard.py."""
+    for root in ('~/.claude', '~/.gemini'):
+        lib = os.path.expanduser(f'{root}/lib')
+        if os.path.isfile(os.path.join(lib, 'usage_guard.py')):
+            return lib
+    return os.path.expanduser('~/.claude/lib')
+
+
+LIB = _default_lib_dir()
 _ug = None
 
 
@@ -71,7 +81,7 @@ def agy(label, model, effort='', pid=None):
     except ModuleNotFoundError as e:
         if e.name != 'agy_rate':
             raise
-        raise RuntimeError('Antigravity (agy) was removed on this machine: ~/.claude/lib/agy_rate.py no longer exists, so agy() cannot run') from e
+        raise RuntimeError(f'Antigravity (agy) was removed on this machine: {LIB}/agy_rate.py no longer exists, so agy() cannot run') from e
     group = agy_rate.group_of(model)
     harness = group.replace('antigravity-', 'agy-') if group else 'agy'
     name, tier = agy_rate.display_model(model, effort)

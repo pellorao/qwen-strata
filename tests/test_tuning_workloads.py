@@ -285,7 +285,7 @@ class CodexWorkloadTest(unittest.TestCase):
             self.addCleanup(os.environ.pop, k, None)
         with tempfile.TemporaryDirectory() as tmp:
             os.environ['USAGE_GUARD_RUNS'], os.environ['USAGE_GUARD_DIR'] = tmp + '/runs', tmp + '/ug'
-            lib = os.path.expanduser('~/.claude/lib')
+            lib = codex_workload.guard_runs.LIB
             script = f"import sys,json;sys.path.insert(0,{lib!r});import usage_guard;print(json.dumps([[r['harness'],r['label']] for r in usage_guard.live_runs()]))"
             with open(Path(tmp) / 'log', 'w') as out:
                 self.assertEqual(codex_workload.run_limited([sys.executable, '-c', script], '', out, tmp, None, 20), 0)

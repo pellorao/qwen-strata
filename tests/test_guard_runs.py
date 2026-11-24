@@ -9,7 +9,8 @@ from tools import guard_runs
 
 
 def _agy_rate_missing():
-    sys.path.insert(0, os.path.expanduser('~/.claude/lib'))
+    if guard_runs.LIB not in sys.path:
+        sys.path.insert(0, guard_runs.LIB)
     try:
         import agy_rate  # noqa: F401
     except ModuleNotFoundError:
@@ -29,7 +30,8 @@ class GuardRunsTest(unittest.TestCase):
             os.environ[k] = str(Path(self.tmp.name) / v)
 
     def live(self):
-        sys.path.insert(0, os.path.expanduser('~/.claude/lib'))
+        if guard_runs.LIB not in sys.path:
+            sys.path.insert(0, guard_runs.LIB)
         import usage_guard
         return usage_guard.live_runs()
 
@@ -70,8 +72,11 @@ class UnitTestsDoNotTouchRealStateTest(unittest.TestCase):
     """Without the USAGE_GUARD_* overrides a unit test must not write the real usageguard/ or runs/ (2026-11-14: a full run tripped a real stop marker)."""
     LABEL = 'qs:isolation-probe'
 
+    def _statusline_dir(self):
+        return Path(guard_runs.LIB).parent / 'statusline'
+
     def real(self):
-        base = Path(os.path.expanduser('~/.claude/statusline'))
+        base = self._statusline_dir()
         ug = sorted(p.name for p in (base / 'usageguard').glob('*isolation-probe*'))
         runs = sorted(p.name for p in (base / 'runs').glob('*.json') if self.LABEL in p.read_text(errors='replace'))
         return ug, runs
@@ -88,10 +93,11 @@ class UnitTestsDoNotTouchRealStateTest(unittest.TestCase):
                 self.assertEqual(self.real()[1], before[1])
             self.assertEqual(self.real(), before)
         finally:   # remove what a failing run left in the real directories
+            base = self._statusline_dir()
             for name in set(self.real()[0]) - set(before[0]):
-                os.remove(os.path.expanduser('~/.claude/statusline/usageguard/') + name)
+                (base / 'usageguard' / name).unlink()
             for name in set(self.real()[1]) - set(before[1]):
-                os.remove(os.path.expanduser('~/.claude/statusline/runs/') + name)
+                (base / 'runs' / name).unlink()
 
 
 if __name__ == '__main__':

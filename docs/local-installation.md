@@ -1,6 +1,6 @@
 # 本机安装说明
 
-RTX 3080 Ti 12 GB、i9-13900。由 Claude Code 管理，负责现有 benchmark 和测量。
+RTX 4070 Ti SUPER 16 GB（sm_89，240 W）、i9-14900K（24C/32T）、64 GB RAM。由 Antigravity（总层状态页 `http://localhost:8787/`、任务目录 `~/projects/.tasks/strata/`）管理，负责现有 benchmark 和测量。
 
 ## 当前服务
 
@@ -24,7 +24,7 @@ RTX 3080 Ti 12 GB、i9-13900。由 Claude Code 管理，负责现有 benchmark �
 
 ## Agent 与额度
 
-- 使用 Claude Code。额度由总层计划决定（`~/.claude/docs/agents.md` Quota check），本工程不做额度判断。
+- 使用 Antigravity（总层状态页 `http://localhost:8787/`、任务目录 `~/projects/.tasks/strata/`）。额度由总层计划决定（`~/.gemini/docs/agents.md` Quota check），本工程不做额度判断。
 - Strata 的 key、租约和模型状态检查仍按统一流程执行。
 
 新报告写入 `reports/<版本或主题>/`。已有报告保留原路径，不回写历史。

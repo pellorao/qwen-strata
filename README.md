@@ -8,7 +8,7 @@ agent 规则见 [AGENTS.md](AGENTS.md)。
 
 | 硬件 | 入口 |
 |---|---|
-| RTX 3080 Ti 12GB，i9-13900 | [本机安装说明](docs/local-installation.md) |
+| RTX 4070 Ti SUPER 16 GB（sm_89，240 W），i9-14900K（24C/32T），64 GB RAM | [本机安装说明](docs/local-installation.md) |
 
 版本、参数和待办在[本机安装说明](docs/local-installation.md)及本地状态页维护。
 
@@ -73,7 +73,7 @@ v1 Reviewer benchmark（冻结 ARW 760007c、套件材料、评分 r8.x、多模
 ## 进展
 
 - 2026-10-09 从 Codex 工程迁入：私有配置合并为 `project.private.toml`；tools 按用途分子目录，已关闭路线的脚本和测试删除；规则改写为 `AGENTS.md` + `.claude/rules/` + `.claude/skills/`。
-- 2026-10-09 前端重写并部署到 本机：常驻 `192.168.60.212:8000`，独占租约 + `/strata/v1/*` 直通原生 Chat / Responses / Messages；WSL 可直连。无模型验收通过。
+- 2026-10-09 前端重写并部署到原维护机（历史地址 `192.168.60.212:8000`；现行各机改为通过 WSL 默认网关动态连接）：独占租约 + `/strata/v1/*` 直通原生 Chat / Responses / Messages；WSL 可直连。无模型验收通过。
 - 2026-10-09 agent 接入：Codex 0.162.0 与 Claude Code 2.1.295 经 `bin/qwen-agent` 调用本地模型，冒烟检查通过（[记录](docs/work-history.md)）。托管搜索当时暂缺，相关后续待办在所在机器的状态页。
 - 2026-10-10 2b 模型验收通过（[报告](reports/v0.1.40.2/agent-integration-2b/summary.md)）。搜索三项通过。Claude Code 自写审批（方案 B）优于内置 auto mode。补上了 Claude Code 压缩时的工程压缩提示（PreCompact hook）。SSD 大量读取的原因是每次加载模型都读 36 GB（[探索](reports/v0.1.40.2/resource-calibration/ssd-reads/summary.md)），已改为模型跨租约驻留，相同参数复用不再加载。`qwen-agent` 固定用 `qwen-approve` 审批。
 - 2026-10-10 本机升级到 Strata v0.1.41，短调用链检查通过（[报告](reports/v0.1.41/upgrade.md)）。上游有关于 v0.1.41 生成循环的未关闭 issue #1622；此后已升级到更新版本。

@@ -251,7 +251,8 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         self.assertEqual((stop['status'], stop.get('group_stopped')), ('unknown', True))  # never answered
 
     def test_segment_is_registered_while_it_runs_and_anthropic_starts_are_rate_capped(self):
-        sys.path.insert(0, os.path.expanduser('~/.claude/lib'))
+        if ch.guard_runs.LIB not in sys.path:
+            sys.path.insert(0, ch.guard_runs.LIB)
         import usage_guard
         for k in ('USAGE_GUARD_RUNS', 'USAGE_GUARD_DIR'):
             self.addCleanup(os.environ.pop, k, None)
