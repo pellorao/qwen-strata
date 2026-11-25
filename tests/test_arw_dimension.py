@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.tuning.arw_dimension import flag_values, load_plan, verify_effect
+from tools.tuning.arw_dimension import check, flag_values, load_plan, verify_effect
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = ROOT / 'benchmarks/resource-calibration-v1/iq3_xxs-arw-dims5-7/plan.json'
@@ -88,6 +88,46 @@ class EffectTests(unittest.TestCase):
     def test_flag_values_and_manual_config(self):
         self.assertEqual(flag_values('x --spec 3 --suffix-draft --max-context 9'),
                          {'--spec': '3', '--suffix-draft': True, '--max-context': '9'})
+
+    def test_bool_flag_verify_effect_and_check(self):
+        import json, tempfile
+        from unittest import mock
+        from pathlib import Path
+
+        res = verify_effect(
+            log='engine started: strata.exe --resident-experts\n',
+            environment_rows=[],
+            condition={'model_overrides': {'resident-experts': True}, 'model_environment': {}},
+            configuration={'args': ['--resident-experts']},
+            checks={},
+        )
+        self.assertTrue(res['ok'], res)
+        self.assertEqual(res['problems'], [])
+        mismatch = verify_effect(
+            log='engine started: strata.exe\n',
+            environment_rows=[],
+            condition={'model_overrides': {'resident-experts': True}, 'model_environment': {}},
+            configuration={'args': ['--resident-experts']},
+            checks={},
+        )
+        self.assertFalse(mismatch['ok'])
+        self.assertIn('--resident-experts', mismatch['problems'][0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'conditions').mkdir()
+            cond = {'id': 'res', 'model': 'IQ3_XXS', 'model_overrides': {'resident-experts': True}}
+            (root / 'conditions' / 'res.json').write_text(json.dumps(cond), encoding='utf-8')
+            plan_path = root / 'plan.json'
+            plan_path.write_text(json.dumps({
+                'schema': 'arw-dimension-v2',
+                'model': 'IQ3_XXS',
+                'dimensions': [{'id': 'res', 'conditions': ['res'], 'default': 'res', 'schedule': ['res']}],
+            }), encoding='utf-8')
+            with mock.patch('tools.tuning.arw_dimension.model_configuration',
+                            side_effect=[{'args': []}, {'args': ['--resident-experts']}]):
+                checked = check(plan_path)
+        self.assertEqual(checked['res']['flags_default_to_condition'], {'--resident-experts': (False, True)})
 
 
 if __name__ == '__main__':unittest.main()

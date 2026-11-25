@@ -300,14 +300,23 @@ def run_case(host,plan,workload,job,folder):
                     binding=host.engine_environment(job['environment'])
                     save(folder/'effective-engine-environment.json',binding)
                     expected={k:None if v is None else str(v)for k,v in job['environment'].items()}
-                    if len(binding)!=1 or binding[0]['environment']!=expected:
+                    actual=binding[0]['environment']if len(binding)==1 else None
+                    if (actual is None and len(binding)==1 and binding[0].get('unreadable')
+                            and isinstance(health.get('engine_environment'),dict)
+                            and all(k in health['engine_environment']for k in job['environment'])):
+                        actual={k:health['engine_environment'][k]for k in job['environment']}
+                        save(folder/'effective-engine-environment.json',[{'pid':binding[0]['pid'],'environment':actual,'source':'native_health'}])
+                    if actual!=expected:
                         raise RuntimeError('Effective engine environment differs from selected condition')
                 if plan.get('schema')=='conditions-v2':
+                    from src.model_process import BOOL_FLAGS
                     started=re.findall(r'engine started: (.*)',host.log_bytes_since(model,offset).decode(errors='replace'))
                     args=started[-1].split() if started else []
-                    effective={k:(args[args.index('--'+k)+1]if '--'+k in args else None)for k in options['engine_overrides']}
+                    effective={k:(('--'+k in args)if k in BOOL_FLAGS else(args[args.index('--'+k)+1]if '--'+k in args else None))for k in options['engine_overrides']}
                     save(folder/'effective-engine-args.json',effective);row['effective_args']=effective
-                    if not started or any(effective[k]!=(None if v is None else str(v))for k,v in options['engine_overrides'].items()):
+                    if any(k in BOOL_FLAGS and type(v) is not bool for k,v in options['engine_overrides'].items()):
+                        raise ValueError('Boolean engine override requires a boolean value')
+                    if not started or any(effective[k]!=(v if k in BOOL_FLAGS else(None if v is None else str(v)))for k,v in options['engine_overrides'].items()):
                         raise RuntimeError('Effective engine arguments differ from selected condition')
                 if 'vram-reserve-mib' in job['overrides']:
                     loaded=host.log_bytes_since(model,offset).decode(errors='replace')

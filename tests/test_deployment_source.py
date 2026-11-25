@@ -127,6 +127,19 @@ brave_api_key='secret-sentinel'
         with self.assertRaisesRegex(ValueError, 'model_overrides'):
             load_host(self.root)
 
+    def test_model_overrides_bool_flags(self):
+        self.iq3_template(['--resident-experts', '--prefill', '512'])
+        self.host(models=['IQ3_XXS'], engine_overrides={},
+                  model_overrides={'IQ3_XXS': {'resident-experts': None, 'kv-grow': True}})
+        self.assertEqual(model_configuration('IQ3_XXS', self.root)['args'], ['--prefill', '512', '--kv-grow'])
+        self.host(models=['IQ3_XXS'], engine_overrides={},
+                  model_overrides={'IQ3_XXS': {'resident-experts': False}})
+        self.assertEqual(model_configuration('IQ3_XXS', self.root)['args'], ['--prefill', '512'])
+        self.host(models=['IQ3_XXS'], engine_overrides={},
+                  model_overrides={'IQ3_XXS': {'kv-grow': 1}})
+        with self.assertRaisesRegex(ValueError, 'bool'):
+            model_configuration('IQ3_XXS', self.root)
+
     def test_model_environment_applies_only_to_that_model(self):
         self.iq3_template([])
         self.host(models=['IQ3_XXS'], engine_overrides={},

@@ -98,6 +98,98 @@ class ResourceCalibrationTests(unittest.TestCase):
         plan['candidate_dimension']='pcie-frac'
         with self.assertRaises(ValueError):experiment_schedule(plan)
 
+    def test_generic_conditions_accept_bool_flag_override(self):
+        plan={'candidate_dimension':'resident-experts','schema':'conditions-v2',
+              'conditions':[{'id':'arena','overrides':{'ram-keep-gib':0}},
+                            {'id':'res','overrides':{'resident-experts':True},'environment':{'STRATA_ADAPT_LAG':None}}],
+              'schedule':[{'condition':c,'repetition':r}for r in(1,2,3)for c in('arena','res')]}
+        jobs=experiment_schedule(plan)
+        self.assertEqual(len(jobs),6)
+        self.assertEqual(jobs[1]['overrides'],{'resident-experts':True})
+        self.assertEqual(jobs[1]['environment'],{'STRATA_ADAPT_LAG':None})
+
+    def test_run_case_native_health_fallback_and_bool_flag(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from tools.tuning.resource_calibration import ROOT, run_case
+
+        startup_sha = hashlib.sha256((ROOT / 'config' / 'prompts' / 'startup-instructions.txt').read_bytes()).hexdigest()
+
+        class FakeController:
+            def __init__(self, folder, status):
+                self.credential = folder / 'lease.json'
+                self._status = status
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def call(self, path, payload=None):
+                return {'status': 'stopped'}
+            def start(self, **options):
+                return self._status, 0.1
+            def stop(self):
+                return {'status': 'stopped'}
+
+        class FakeHost:
+            def __init__(self, installation, status, log_line=b'engine started: strata.exe --resident-experts\n'):
+                self.installation = installation
+                self._status = status
+                self._log = log_line + b'prompt 10 tokens = 0 reused + 10 read in 10.0 ms, 5 generated in 20.0 ms\n'
+            def controller(self, folder):
+                return FakeController(folder, self._status)
+            def log_offset(self, model):
+                return 0
+            def log_bytes_since(self, model, offset):
+                return self._log
+            def engine_environment(self, env):
+                return [{'pid': 123, 'environment': None, 'unreadable': True}]
+
+        plan = {
+            'schema': 'conditions-v2',
+            'baseline': {'start_options': {'model': 'IQ3_XXS', 'engine_overrides': {}, 'request_defaults': {'chat': {}}}},
+            'prompt_binding': {'startup_sha256': startup_sha},
+            'per_logical_request_work_seconds_limit': 10,
+        }
+        workload = {'cases': [], 'schema_version': 3}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            startup_meta = {'path': 'config/prompts/startup-instructions.txt',
+                            'enabled': True, 'sha256': startup_sha}
+            env_req = {'STRATA_ROUTE_PRIOR': '1.5', 'STRATA_ADAPT_LAG': None}
+            ok_status = {
+                'status': 'running', 'model_pid': 123,
+                'native_health': {'max_context': 156584, 'startup_instructions': startup_meta,
+                                  'engine_environment': {'STRATA_ROUTE_PRIOR': '1.5', 'STRATA_ADAPT_LAG': None}},
+            }
+            job = {'label': 'r1', 'condition': 'res', 'repetition': 1,
+                   'overrides': {'resident-experts': True}, 'environment': env_req}
+            row = run_case(FakeHost(root, ok_status), plan, workload, job, root / 'ok')
+            self.assertEqual(row['status'], 'closed-valid-observation', row)
+            self.assertTrue(row['pass'], row)
+            self.assertTrue(row['effective_args']['resident-experts'])
+
+            false_job = {'label': 'r1f', 'condition': 'res_off', 'repetition': 1,
+                         'overrides': {'resident-experts': False}, 'environment': {}}
+            row_f = run_case(FakeHost(root, ok_status, b'engine started: strata.exe\n'),
+                             plan, workload, false_job, root / 'ok_false')
+            self.assertEqual(row_f['status'], 'closed-valid-observation', row_f)
+            self.assertFalse(row_f['effective_args']['resident-experts'])
+
+            missing_env_status = {
+                'status': 'running', 'model_pid': 123,
+                'native_health': {'max_context': 156584, 'startup_instructions': startup_meta,
+                                  'engine_environment': {'STRATA_ROUTE_PRIOR': '1.5'}},
+            }
+            row_missing = run_case(FakeHost(root, missing_env_status), plan, workload, job, root / 'missing_env')
+            self.assertEqual(row_missing['status'], 'infrastructure-error-needs-impact-assessment')
+            self.assertEqual(row_missing['error_type'], 'RuntimeError')
+
+            bad_bool_job = {'label': 'r2', 'condition': 'bad', 'repetition': 1,
+                            'overrides': {'resident-experts': 1}, 'environment': {}}
+            row_bad = run_case(FakeHost(root, ok_status), plan, workload, bad_bool_job, root / 'bad_bool')
+            self.assertEqual(row_bad['status'], 'infrastructure-error-needs-impact-assessment')
+            self.assertEqual(row_bad['error_type'], 'ValueError')
+
 
 class LongContextWorkloadTests(unittest.TestCase):
     def test_version1_is_unchanged_for_frozen_plans(self):

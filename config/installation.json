@@ -23,12 +23,15 @@
       "ple-io": "direct",
       "spec": 4,
       "spec-min-p": 0.9,
-      "vram-reserve-mib": 512
+      "vram-reserve-mib": 512,
+      "resident-experts": true,
+      "pool-affinity": "auto",
+      "pool-workers": 0,
+      "adapt-async": 1
     }
   },
   "model_environment": {
     "IQ3_XXS": {
-      "STRATA_ADAPT_LAG": 2,
       "STRATA_ROUTE_PRIOR": 1.5,
       "STRATA_ROUTE_TAIL_SKIP": 7
     }

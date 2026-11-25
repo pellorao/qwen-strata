@@ -62,11 +62,12 @@ def verify_effect(log, environment_rows, condition, configuration, checks, servi
     problems, started = [], re.findall(r'engine started: (.*)', log)
     if len(started) != 1:
         problems.append(f'expected one engine start in the instance log, found {len(started)}')
+    from src.model_process import BOOL_FLAGS
     flags = flag_values(started[-1]) if started else {}
     args = configuration['args']
     for key in condition.get('model_overrides', {}):
         flag = '--' + key
-        expected = args[args.index(flag) + 1] if flag in args else None
+        expected = (True if flag in args else None) if key in BOOL_FLAGS else (args[args.index(flag) + 1] if flag in args else None)
         if flags.get(flag) != expected:
             problems.append(f'{flag}: engine ran with {flags.get(flag)!r}, condition deploys {expected!r}')
     if checks.get('context_window') is not None and flags.get('--max-context') != str(checks['context_window']):
@@ -168,6 +169,7 @@ def restore(plan_path):
 
 def check(plan_path):
     """No-model review: each condition rendered over the current host default, and what it changes."""
+    from src.model_process import BOOL_FLAGS
     plan, dimensions, conditions = load_plan(plan_path)
     default = model_configuration(plan['model'])
     result = {}
@@ -175,9 +177,10 @@ def check(plan_path):
         for name in dimension['conditions']:
             condition, digest = conditions[name]
             rendered = model_configuration(plan['model'], condition=condition)
-            flags = {f: (default['args'][default['args'].index(f) + 1] if f in default['args'] else None,
-                         rendered['args'][rendered['args'].index(f) + 1] if f in rendered['args'] else None)
-                     for f in ('--' + k for k in condition.get('model_overrides', {}))}
+            flags = {('--' + k): ((('--' + k in default['args']), ('--' + k in rendered['args'])) if k in BOOL_FLAGS else
+                                  (default['args'][default['args'].index('--' + k) + 1] if '--' + k in default['args'] else None,
+                                   rendered['args'][rendered['args'].index('--' + k) + 1] if '--' + k in rendered['args'] else None))
+                     for k in condition.get('model_overrides', {})}
             env = {k: (default.get('engine_environment', {}).get(k), rendered.get('engine_environment', {}).get(k))
                    for k in condition.get('model_environment', {})}
             sampling = {k: (default.get('request_defaults', {}).get(k), rendered.get('request_defaults', {}).get(k))

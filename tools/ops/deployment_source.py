@@ -251,9 +251,17 @@ def model_configuration(model, project=None, condition=None):
     if tiers:
         # The first published tier is the default window; callers may select only a published tier.
         overrides['max-context'] = tiers[0]['context_window']
+    from src.model_process import BOOL_FLAGS
     for key, item in overrides.items():
         item, flag = render(item), '--' + key
-        if item is None:
+        if key in BOOL_FLAGS:
+            if item is None:
+                value['args'][:] = [a for a in value['args'] if a != flag]
+            elif type(item) is bool:
+                value['args'][:] = [a for a in value['args'] if a != flag] + ([flag] if item else [])
+            else:
+                raise ValueError(f'Boolean engine override {key!r} must be a boolean or null')
+        elif item is None:
             if flag in value['args']:
                 del value['args'][value['args'].index(flag):value['args'].index(flag) + 2]
         elif flag in value['args']:

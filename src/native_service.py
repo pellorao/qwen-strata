@@ -24,12 +24,15 @@ def install_sampling_trace(engine, emit=None):
     engine.sampling_keys = staticmethod(sampling_keys)
 
 
-def health_with_startup(base, startup):
-    """Report the startup instructions this process actually loaded on /health."""
+def health_with_startup(base, startup, environment=None):
+    """Report the startup instructions and whitelisted engine env on /health."""
     class Handler(base):
         def _json(self, status, value, *args, **kwargs):
             if status == 200 and self.command == 'GET' and self.path.split('?', 1)[0] == '/health':
-                value = dict(value, startup_instructions=startup)
+                extra = {'startup_instructions': startup}
+                if environment is not None:
+                    extra['engine_environment'] = environment
+                value = dict(value, **extra)
             return super()._json(status, value, *args, **kwargs)
     return Handler
 
@@ -37,6 +40,7 @@ def health_with_startup(base, startup):
 def main():
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root / 'runtime/Strata'))
+    from model_process import ENVIRONMENT
     from serve import server
     if os.environ.get('STRATA_BATCH_TRACE'):
         install_sampling_trace(server.StrataEngine)
@@ -52,8 +56,9 @@ def main():
         root, enabled=enabled, include_loop_prevention=loop_selection == '1')
     if enabled:
         install_startup_instructions(server.Service, instructions)
+    environment = {k: os.environ.get(k) for k in sorted(ENVIRONMENT)}
     original = server.make_handler
-    server.make_handler = lambda svc: health_with_startup(original(svc), metadata)
+    server.make_handler = lambda svc: health_with_startup(original(svc), metadata, environment)
     return server.main()
 
 

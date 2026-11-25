@@ -22,16 +22,22 @@ VALUE_FLAGS = {
     'pcie-mode', 'spec', 'spec-min-p', 'expert-cache', 'vram-reserve-mib', 'adapt-every',
     'adapt-swaps', 'adapt-decay', 'mtp-window', 'ple-io', 'ple-inflight', 'ple-row-cache',
     'short-read', 'suffix-draft', 'mtp-max-t', 'prompt-cache', 'prompt-cache-every',
-    'prompt-cache-root', 'conversation-cache-mib', 'conversation-cache-slots', 'conversation-cache-min-free-mib'}
+    'prompt-cache-root', 'conversation-cache-mib', 'conversation-cache-slots', 'conversation-cache-min-free-mib',
+    'ram-keep-gib', 'adapt-async', 'adapt-min-gain', 'pool-cores', 'aux-cpus', 'host-core',
+    'mtp-draft-vocab', 'memory-limit-mib'}
 BOOL_FLAGS = {
     'expert-cache-per-layer', 'expert-cache-cpu-order', 'no-capture', 'no-host-worker',
     'no-ple-prefetch', 'no-prefill-borrow', 'no-split-rows', 'no-coupled-draft', 'shared-late',
     'keep-canonical', 'no-token-graph', 'no-fused-gr', 'no-hit-poke', 'ple-sync-submit',
-    'no-spec-split', 'gr-fp32-activations'}
+    'no-spec-split', 'gr-fp32-activations', 'resident-experts', 'mmap-experts', 'resident-cpu-experts',
+    'kv-grow', 'prefill-head-alias'}
 ENVIRONMENT = {'STRATA_HC_SPLIT', 'STRATA_ADAPT_NOWAIT', 'STRATA_SSD_KEEPALIVE',
                'STRATA_BATCH_TRACE', 'STRATA_PREFILL_CPU_SHARE', 'STRATA_ADAPT_LAG',
                # 0 turns off the engine's sm_86 default speed switches; a switch set explicitly (ADAPT_LAG) stays.
-               'STRATA_SM86_PERF',
+               'STRATA_SM86_PERF', 'STRATA_SM89_PERF',
+               'STRATA_RAM_KEEP_GIB', 'STRATA_RESIDENT_HEADROOM_GIB', 'STRATA_ADAPT_ASYNC',
+               'STRATA_ADAPT_FETCH', 'STRATA_GDN_TC', 'STRATA_GDN_CONVL2', 'STRATA_KV_GROW',
+               'STRATA_HOST_CORE', 'STRATA_POOL_CORES', 'STRATA_AUX_CPUS',
                # Expert-routing prior; this installation serves 1.5 (routeprior3, user 2026-11-08).
                'STRATA_ROUTE_PRIOR',
                # Expert tail skip (0 off, 7 = engine 0.1.41-0.1.62 default; off by default since 0.2.17); arwtune 11-22.
