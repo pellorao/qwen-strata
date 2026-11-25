@@ -2,6 +2,12 @@
 
 2026-10-30 起的新完成项写在这里。此前共用的历史保存在[旧工作记录](../work-history.md)。
 
+## 2026-11-26
+
+- 升级到 Strata `v0.2.22`（引擎 `0.1.69`，commit `b28ca95e`），保留 `v0.2.19` 备份（`.tmp/maintenance-backups/release-backup-20261126-071251-272419`），核对 `MODEL_CARD_SAMPLING` 未变、`STRATA_ROUTE_PRIOR=1.5`/`STRATA_ROUTE_TAIL_SKIP=7` 与启动提示 SHA 一致，通过 Codex `X1` 隔离冒烟（本机未装 `claude` CLI）；见[升级报告](../../reports/v0.2.22/upgrade.md)。
+- 完成方案 A 150K 轻量复验（`n=3`）：`KV streaming: 20480` 未降格、`expert_slots=5098`、引擎解码 `151.43 tok/s`（快于 `v0.2.19` `resident-experts` +8.2% / `tuned-150k` +2.6%）、加载 `28.84 s`（-47.3%）、零 NaN；完成 ARW Spec Readiness 门控（`n=3` 全部 `succeeded/valid`，ARW 均时 `359.1 s` 缩减 16.7%，暂定区间 `[-0.248, 0.550]`，事后 `lease == "free"`）；见[复验报告](../../reports/v0.2.22/verify-150k-sr.md)。
+- 迁移至 RTX 4070 Ti SUPER 16 GB 并完成逐维调参（`tune-4070tis`），采纳方案 A（`resident-experts=true`、`pool-affinity="auto"`、`pool-workers=0`、`adapt-async=1`，移除 `STRATA_ADAPT_LAG`）；见[调参报告](../../reports/v0.2.19/tune-4070tis/summary.md)。
+
 ## 2026-11-03
 
 - 量化模板加 `"drafting": "mtp"`，把草稿器钉死为 MTP（用户决定）；`tools.ops.deploy` 部署到本机，21 个文件回读 SHA 通过，加载 IQ3_XXS 核对启动日志无 Auto 换草稿器提示且引擎日志为 MTP，`/model/stop` 后租约空闲；新增 `tests/test_deploy.py` 模板检查。
