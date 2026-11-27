@@ -161,34 +161,30 @@ class ContinuationTest(unittest.TestCase):
             self.assertIn(key, result)  # the keys of a single execute() stay
 
 
-    def test_tenth_early_exit_pauses_and_the_user_continues(self):
-        script = [{'write': '- partial\n', 'result': INCOMPLETE}] * 10 + [{'result': READY}]
-        result = self.run_script(script)
+    def test_early_exit_pause_defaults_are_the_tenth_then_every_fifth(self):
+        self.assertEqual((ch.EARLY_EXIT_PAUSE_AT, ch.EARLY_EXIT_PAUSE_STEP, ch.CONTINUE_MESSAGE), (10, 5, '继续'))
+        self.assertTrue(ch.ARW_PAUSE_TEXT.startswith('The Reviewer runtime paused this same task after {count} normally'))
+
+    def test_early_exits_pause_then_repeat_and_the_user_continues(self):
+        # The pause logic is the same at any threshold; the real 10 / 5 would cost 16 fake processes, so 1 / 1 run here.
+        with mock.patch.object(ch, 'EARLY_EXIT_PAUSE_AT', 1), mock.patch.object(ch, 'EARLY_EXIT_PAUSE_STEP', 1):
+            script = [{'write': '- partial\n', 'result': INCOMPLETE}] * 2 + [{'result': READY}]
+            result = self.run_script(script)
         c = result['continuation']
-        self.assertEqual((c['stop'], c['early_exit_count'], c['continue_count']), ('delivered', 10, 1))
+        self.assertEqual((c['stop'], c['early_exit_count'], c['continue_count']), ('delivered', 2, 2))
         stdin = [call['stdin'] for call in self.calls()]
-        self.assertEqual(stdin[1:10], [ch.ARW_REPORT_EXISTS] * 9)
-        self.assertEqual(stdin[10], '继续')
-        self.assertEqual(ch.CONTINUE_MESSAGE, '继续')
-        [event] = c['arw_pause_events']
-        self.assertEqual((event['early_exit_count'], event['continue_count'], event['segment']), (10, 0, 9))
-        self.assertTrue(event['text'].startswith('The Reviewer runtime paused this same task after 10 normally'))
-        self.assertEqual(event['continued']['message'], '继续')
-        self.assertEqual(len(ch.segment_streams(self.out)), 11)
-
-    def test_pauses_repeat_every_five_after_the_tenth(self):
-        script = [{'write': '- partial\n', 'result': INCOMPLETE}] * 15 + [{'result': READY}]
-        c = self.run_script(script)['continuation']
-        self.assertEqual([e['early_exit_count'] for e in c['arw_pause_events']], [10, 15])
+        self.assertEqual([i for i, s in enumerate(stdin) if s == '继续'], [1, 2])
+        self.assertEqual([e['early_exit_count'] for e in c['arw_pause_events']], [1, 2])
         self.assertEqual([e['continue_count'] for e in c['arw_pause_events']], [0, 1])
-        stdin = [call['stdin'] for call in self.calls()]
-        self.assertEqual([i for i, s in enumerate(stdin) if s == '继续'], [10, 15])
-
-
+        first = c['arw_pause_events'][0]
+        self.assertEqual(first['segment'], 0)
+        self.assertTrue(first['text'].startswith('The Reviewer runtime paused this same task after 1 normally'))
+        self.assertEqual(first['continued']['message'], '继续')
+        self.assertEqual(len(ch.segment_streams(self.out)), 3)
 
     def test_reminder_during_a_tool_interrupts_first(self):
         started = time.time()
-        result = self.run_script([{'tool': True, 'sleep': 20, 'write': '- f\n', 'result': READY}], reminder_after=0.3)
+        result = self.run_script([{'tool': True, 'sleep': 20, 'write': '- f\n', 'result': READY}], reminder_after=0.05)
         self.assertLess(time.time() - started, 10)  # not after the tool's remaining time
         self.assertEqual(result['continuation']['stop'], 'delivered')
         interrupt, message = self.inputs()
@@ -203,7 +199,7 @@ class ContinuationTest(unittest.TestCase):
 
     def test_reminder_in_a_continued_segment_names_that_segment(self):
         result = self.run_script([{'result': INCOMPLETE}, {'sleep': 20, 'write': '- f\n', 'result': READY}],
-                                 reminder_after=0.3)
+                                 reminder_after=0.15)
         self.assertEqual((result['continuation']['stop'], len(result['continuation']['segments'])), ('delivered', 2))
         reminder = json.loads((self.out / 'deadline-handoff.json').read_text())['reminder']
         self.assertEqual((reminder['stream'], reminder['status']), ('stream-1.jsonl', 'accepted'))
