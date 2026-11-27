@@ -138,9 +138,11 @@ class ContinuationTest(unittest.TestCase):
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
-    def run_script(self, script, limit=60, clock=time.time, reminder_after=None):
+    def run_script(self, script, limit=60, clock=time.time, reminder_after=None, reminder_when=None):
         argv = [sys.executable, str(self.fake), '-p', '--settings', '{"same": true}']
         self.deadline = ch.Deadline(self.out, limit, reminder_after, scenario=True)
+        if reminder_when is not None:
+            self.deadline.reminder_due = lambda now: self.deadline.value['reminder'] is None and reminder_when()
         return ch.execute_continued(self.out, 'the handoff\n', argv, self.env(script), self.work, REPORT, limit,
                                     self.base / 'started-at.txt', clock=clock, deadline=self.deadline)
 
@@ -184,7 +186,12 @@ class ContinuationTest(unittest.TestCase):
 
     def test_reminder_during_a_tool_interrupts_first(self):
         started = time.time()
-        result = self.run_script([{'tool': True, 'sleep': 20, 'write': '- f\n', 'result': READY}], reminder_after=0.05)
+        stream = self.out / 'stream.jsonl'
+        result = self.run_script(
+            [{'tool': True, 'sleep': 20, 'write': '- f\n', 'result': READY}],
+            reminder_after=30,
+            reminder_when=lambda: stream.exists() and '"tool_use"' in stream.read_text(),
+        )
         self.assertLess(time.time() - started, 10)  # not after the tool's remaining time
         self.assertEqual(result['continuation']['stop'], 'delivered')
         interrupt, message = self.inputs()
@@ -198,8 +205,12 @@ class ContinuationTest(unittest.TestCase):
                           summary['usage_bound']), (False, ['aborted_tools'], 'complete'))
 
     def test_reminder_in_a_continued_segment_names_that_segment(self):
-        result = self.run_script([{'result': INCOMPLETE}, {'sleep': 20, 'write': '- f\n', 'result': READY}],
-                                 reminder_after=0.15)
+        stream1 = self.out / 'stream-1.jsonl'
+        result = self.run_script(
+            [{'result': INCOMPLETE}, {'sleep': 20, 'write': '- f\n', 'result': READY}],
+            reminder_after=30,
+            reminder_when=lambda: stream1.exists() and '"isReplay"' in stream1.read_text(),
+        )
         self.assertEqual((result['continuation']['stop'], len(result['continuation']['segments'])), ('delivered', 2))
         reminder = json.loads((self.out / 'deadline-handoff.json').read_text())['reminder']
         self.assertEqual((reminder['stream'], reminder['status']), ('stream-1.jsonl', 'accepted'))
