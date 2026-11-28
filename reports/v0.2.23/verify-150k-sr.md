@@ -3,43 +3,45 @@
 - 日期：2026-11-28
 - 被测版本：Strata `v0.2.23`（引擎 `0.1.70`，`build_id`: `ebda56cbaa19+cuda13.0`），GPU：RTX 4070 Ti SUPER 16 GB（WDDM，CUDA 13.0）
 - 生产默认配置（方案 A）：`resident-experts=true`、`pool-affinity="auto"`、`pool-workers=0`、`adapt-async=1`、`drafting="mtp"`、`STRATA_ROUTE_PRIOR=1.5`、`STRATA_ROUTE_TAIL_SKIP=7`
-- 结论：**留任 v0.2.23**。150K 高段方案 A 引擎解码总量比达 **`156.61 tok/s`**（均值 `156.14 ± 4.83 tok/s`，`n=3`），较 `v0.2.22` 基线 `151.43 tok/s` 提升 **`+5.18 tok/s`（`+3.42%`）**，无明显回归，不需追加 `STRATA_DOT_X4=0` 对照；`KV streaming: 20480` 未降格；ARW Spec Readiness `n=3` 全部 `succeeded` 且 `valid=true`。
+- 结论：**留任 v0.2.23**。150K 高段方案 A 引擎解码总量比达 **`156.61 tok/s`**（均值 `156.14 ± 4.83 tok/s`，`n=3`），较 `v0.2.22` 基线 `151.43 tok/s` 提升 **`+5.18 tok/s`（`+3.42%`）**，无明显回归，不需追加 `STRATA_DOT_X4=0` 对照；`KV streaming: 20480` 未降格；ARW Spec Readiness `n=3` 全部 `succeeded` 且 `valid=true`（结构化汇总见[summary.json](summary.json)）。
 
 ## 1. 150K 高段方案 A 复验（`n=3`）
 
-经 `python3 -m tools.tuning.resource_calibration` 顺序执行 `default-150k-r1`～`r3` 共 3 次独立加载与 150K 三段工作负载（`all-approved-observations-closed-awaiting-main-inspection`，`3/3 closed-valid-observation`，`ownership_returned: True`）。
+经 `python3 -m tools.tuning.resource_calibration` 顺序执行 `default-150k-r1`～`r3` 共 3 次独立加载与 150K 三段工作负载（`3/3 closed-valid-observation`，`ownership_returned: True`）。
 
-### 1.1 分轮实测明细
+### 1.1 分轮实测明细（含耗时、三类 token 与双口径速度）
 
-| 轮次 | 加载耗时 (s) | 引擎提示读取 (tok/s) | 引擎解码 (tok/s) | 客户端任务读入 (tok/s) | 客户端任务输出 (tok/s) | KV 驻留单元 | Expert 槽位 | 加载后空闲显存 (MiB) |
-|---|---:|---:|---:|---:|---:|---|---|---:|
-| `r1` | 32.12 | 2350.10 | 161.45 | 896.14 | 99.65 | `20480 / 206584` (`2.44 GiB`) | `5098` 规划 / `5012` 实占 | 641 |
-| `r2` | 29.60 | 2351.70 | 152.01 | 1036.83 | 84.71 | `20480 / 206584` (`2.44 GiB`) | `5098` 规划 / `5012` 实占 | 544 |
-| `r3` | 29.14 | 2345.40 | 154.95 | 1048.21 | 85.46 | `20480 / 206584` (`2.44 GiB`) | `5098` 规划 / `5012` 实占 | 544 |
-| **均值 ± SD (`n=3`)** | **30.29 ± 1.60** | **2349.07 ± 3.27** | **156.14 ± 4.83** | **993.73 ± 84.71** | **89.94 ± 8.42** | **20480 稳定** | **5098 / 5012 稳定** | **544–641** |
+| 轮次 | 加载耗时 | 工作总耗时 | 引擎读入未缓存 (tok) | 引擎复用缓存 (tok) | 引擎生成 (tok) | 引擎读入速度 (tok/s) | 引擎解码速度 (tok/s) | 任务读入速度 (tok/s) | 任务输出速度 (tok/s) | KV 驻留 / Expert 槽位 / 加载后空闲显存 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `r1` | 32.1 s | 3.4 min (203.23 s) | 182,123 | 427,519 | 20,253 | 2350.10 | 161.45 | 896.14 | 99.65 | `20480 / 206584` · `5098 / 5012` · `641 MiB` |
+| `r2` | 29.6 s | 2.9 min (175.64 s) | 182,104 | 268,872 | 14,878 | 2351.70 | 152.01 | 1036.83 | 84.71 | `20480 / 206584` · `5098 / 5012` · `544 MiB` |
+| `r3` | 29.1 s | 2.9 min (173.73 s) | 182,104 | 268,872 | 14,846 | 2345.40 | 154.95 | 1048.21 | 85.46 | `20480 / 206584` · `5098 / 5012` · `544 MiB` |
+| **均值 ± SD (`n=3`)** | **30.3 ± 1.6 s** | **3.1 ± 0.3 min (184.20 s)** | **182,110 ± 11** | **321,754 ± 91,595** | **16,659 ± 3,113** | **2349.07 ± 3.27** | **156.14 ± 4.83** | **993.73 ± 84.71** | **89.94 ± 8.42** | **KV pinned `2.44 GiB` · 稳定** |
 
-按跨轮总 token 与总时段比值汇总（与 `v0.2.22` 基线口径对齐）：
+说明：`r1` 的 `cached-update` 触及 `8,192` token 生成上限后自动续接第 4 短段（`19` uncached / `158,647` cached / `386` output），因此工作耗时与复用/生成 token 高于 `r2`/`r3`；三轮引擎 `KV streaming` 均保持 `20480`、`commit_left_gib` 为 `51.1–53.1 GiB`、GPU 最高温度 `60–62 °C`（`sw_power_cap` / `gpu_idle`）。
+
+### 1.2 跨轮总量比汇与基线对比
 
 | 口径 / 指标 | v0.2.23 实测 | v0.2.22 基线 | 变化 |
 |---|---|---|---|
 | 引擎解码总量比（`49,977 tok / 319.126 s`） | **156.61 tok/s** | 151.43 tok/s | **+5.18 tok/s (+3.42%)** |
 | 引擎提示读取总量比（`546,331 tok / 232.574 s`） | **2349.06 tok/s** | — | 稳定在 ~2.35k tok/s |
-| 客户端任务读入总量比 | **988.66 tok/s** | — | `cached_input = 965,263` |
-| 客户端任务输出总量比 | **90.44 tok/s** | — | — |
+| 客户端任务读入总量比（`546,331 tok / 552.60 s`） | **988.66 tok/s** | — | 含 `965,263` 缓存复用 |
+| 客户端任务输出总量比（`49,977 tok / 552.60 s`） | **90.44 tok/s** | — | — |
 | MTP 草稿总接受率 | **92.09%** (`31,976 / 34,723`) | — | 解码 expert 命中率 `99.2%–99.7%`，0 文件 blob 读取 |
-| 热节流与电源 | 最高 `60–62 °C`，`gpu_idle` / `sw_power_cap` | — | `commit_left_gib`: `51.1–53.1 GiB` |
 
-请求正确性：3 轮内 `cached-calculation` `3/3 pass=True`；`initial-extraction` 与 `cached-update` `0/3 pass=False`（每轮稳定为 28 行输出中 27 行 `ok`、1 行 `same-label`）。其中 `r1` 因首次 `cached-update` 触发 `8,192` token 输出并追加第 4 段短续接（`19` uncached / `386` output）而总生成偏多；引擎级指标 `engine_output_tokens_per_second` 在三轮间方差可控且均高于 `v0.2.22` 均值。
+请求正确性：3 轮内 `cached-calculation` `3/3 pass=True`；`initial-extraction` 与 `cached-update` `0/3 pass=False`（每轮稳定为 28 行输出中 27 行 `ok`、1 行 `same-label`）。
 
 ## 2. ARW Spec Readiness 门控（`n=3`）
 
-经 `tools.arw.measure` 执行 `a1`、`a2`、`a3` 三轮实测并校验启动提示绑定（`binding.json`: `ok=true`，`loaded == expected == "1cae169a1b1ebcafbd6b0562992d377c84a550f4cd8bea7184340cf033cd17f6"`），`arw.run stop` 已干净结束。
+经 `tools.arw.measure` 执行 `a1`、`a2`、`a3` 三轮实测并校验启动提示绑定（`binding.json`: `ok=true`，`loaded == expected == "1cae169a1b1ebcafbd6b0562992d377c84a550f4cd8bea7184340cf033cd17f6"`），`arw.run stop` 已干净结束。下表按 `measurement.md` 规定以**分钟（保留 1 位小数）**汇报 `>= 100 s` 时长；`tools.arw.measure` 仅收集任务级 `run.json` 汇总而未拆分单轮引擎内计时，故不填引擎内部速度。所列分数为**未跑 `pool` 盲审裁判前的暂定区间（provisional lower/upper，不可作最终质量排名依据）**。
 
-| 轮次 | 状态 / 有效性 | 墙钟耗时 (`records.json`) | Uncached Input | Cached Input | Output Tokens | Clean Cases | Extra Failed Clean | Candidates | `rawScore` | `final` (`score.json`) |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `a1` | `succeeded` / `valid=true` | 447 s | 62,126 | 2,155,903 | 37,512 | `33 / 42` (`0.7021`) | 5 | 18 | -0.1667 | -0.2745 |
-| `a2` | `succeeded` / `valid=true` | 465 s | 92,437 | 1,568,453 | 43,428 | `33 / 42` (`0.6875`) | 6 | 18 | -0.1786 | -0.2941 |
-| `a3` | `succeeded` / `valid=true` | 438 s | 61,464 | 2,100,816 | 43,135 | `34 / 42` (`0.7234`) | 5 | 15 | -0.1548 | -0.2549 |
+| 轮次 | 状态 / 有效性 | 记录总耗时 (min) | Agent 墙钟 (min) | Uncached Input (tok) | Cached Input (tok) | Output (tok) | 任务读入速度 (tok/s) | 任务输出速度 (tok/s) | Clean 通过 | 未裁判暂定区间 `[lower, upper]` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `a1` | `succeeded` / `valid` | 7.5 min | 6.8 min | 62,126 | 2,155,903 | 37,512 | 152.47 | 92.06 | `33 / 42` (`0.7021`) | `[-0.2745, 0.6091]` (`18` 候选) |
+| `a2` | `succeeded` / `valid` | 7.8 min | 7.6 min | 92,437 | 1,568,453 | 43,428 | 201.71 | 94.77 | `33 / 42` (`0.6875`) | `[-0.2941, 0.6727]` (`18` 候选) |
+| `a3` | `succeeded` / `valid` | 7.3 min | 7.2 min | 61,464 | 2,100,816 | 43,135 | 142.65 | 100.11 | `34 / 42` (`0.7234`) | `[-0.2549, 0.4738]` (`15` 候选) |
+| **汇总 (`n=3`)** | **3 / 3 valid** | **7.5 ± 0.2 min** | **7.2 ± 0.4 min** | **72,009 ± 17,694** | **1,941,724 ± 324,434** | **41,358 ± 3,334** | **165.61 ± 31.65** (总量比 `166.61`) | **95.65 ± 4.10** (总量比 `95.69`) | **均率 `0.7043 ± 0.0181`** | **下界 `-0.2745 ± 0.0196` / 上界 `0.5852 ± 0.1016`** |
 
-- ARW 执行时长：**450.0 ± 13.7 s (`n=3`)**，与 `v0.2.22`（`359.1 s`）相比仍全部在门控有效时间内 `3/3 valid`（仅单轮均多吐 `~37.5k–43.4k` tokens 推升墙钟时间）。
-- 所有工作完成后，通过重启 Windows 计划任务 `QwenStrataFrontend` 清理实验期间遗留前端租约；验证 `http://172.27.48.1:8000/health` 返回 `lease == "free"`、`model == null`，`nvidia-smi` 显存回落至 `662 MiB / 16376 MiB`。
+- ARW 执行平均耗时为 **`7.5 ± 0.2 min`**（`records.json` 总耗时；agent 墙钟 `7.2 ± 0.4 min`），与 `v0.2.22`（`359.1 s` / `6.0 min`）相比仍全部在门控时限内 `3/3 valid`（仅单轮输出 `37.5k–43.4k` tokens 较多）。
+- 全部复验完成后重启 Windows 计划任务 `QwenStrataFrontend` 清理实验遗留租约；核实 `http://172.27.48.1:8000/health` 返回 `lease == "free"`、`model == null`，`nvidia-smi` 显存回落至 `662 MiB / 16376 MiB`。

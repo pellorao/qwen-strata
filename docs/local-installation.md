@@ -4,7 +4,7 @@ RTX 4070 Ti SUPER 16 GB（sm_89，240 W）、i9-14900K（24C/32T）、64 GB RAM�
 
 ## 当前服务
 
-- 2026-11-28 升级到 Strata v0.2.23 源码加引擎 0.1.70（含 `#7075` `nt >= 2` 默认开启 4-row dot kernels），短调用链（Codex `X1` 读写沙盒两次均完成并归还租约）、150K 方案 A 复验（`n=3`，`KV streaming: 20480` 未降格、引擎解码总量比 `156.61 tok/s` / 均值 `156.14 ± 4.83 tok/s`，较 v0.2.22 `151.43 tok/s` 提升 `+5.18 tok/s` / `+3.42%`）与 ARW Spec Readiness 门控（`n=3` 全部 `valid`）通过，见[升级报告](../reports/v0.2.23/upgrade.md)与[复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69）备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 用于回退（`upgrade_release --rollback`）。注：本机未安装 `claude` CLI，Claude Code 段与 `claude_compact_probe` 未在本机运行。
+- 2026-11-28 升级到 Strata v0.2.23 源码加引擎 0.1.70（含 `#7075` `nt >= 2` 默认开启 4-row dot kernels），短调用链（Codex `X1` 读写沙盒两次均完成并归还租约）、150K 方案 A 复验（`n=3`，`KV streaming: 20480` 未降格、引擎解码总量比 `156.61 tok/s` / 均值 `156.14 ± 4.83 tok/s`，较 v0.2.22 `151.43 tok/s` 提升 `+5.18 tok/s` / `+3.42%`）与 ARW Spec Readiness 门控（`n=3` 全部 `valid`，`7.5 ± 0.2 min`）通过，见[升级报告](../reports/v0.2.23/upgrade.md)与[复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69）备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 用于回退（`upgrade_release --rollback`）。注：本轮 `X1` 仅验证读写文件，MCP/搜索/短压缩/同线程恢复与 `claude` CLI（本机未安装）路径未验。
 - 2026-11-23 升级到 Strata v0.2.19 源码加引擎 0.1.65（上游在同架构显卡上测得解码快 13% 到 20%），短检查通过，见[升级报告](../reports/v0.2.19/upgrade.md)；同次把已部署安装换成单安装的新代码。
 - 2026-11-20 升级到 Strata v0.2.16 源码加引擎 0.1.62（自研引擎），短检查通过，见[升级报告](../reports/v0.2.16/upgrade.md)；前一版 v0.2.15（引擎 0.1.60）用于回退。
 - 2026-11-18 升级到 Strata v0.2.15 源码加引擎 0.1.60，短检查通过，见[升级报告](../reports/v0.2.15/upgrade.md)；前一版 v0.2.12（引擎 0.1.58）已于 11-20 删除本地文件。
