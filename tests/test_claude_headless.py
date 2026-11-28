@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from tools.strata import claude_headless as ch
+from tools.strata import claude_headless as ch, claude_stream as cs
 from tools.safety import claude_gate as gate
 
 
@@ -33,7 +33,7 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         self.base = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.base, True)
         self.use_fake_shared_tmp()
-        poll = mock.patch.object(ch, 'POLL', 0.005)  # the polling interval only paces the loop, not what it decides
+        poll = mock.patch.object(cs, 'POLL', 0.005)  # the polling interval only paces the loop, not what it decides
         poll.start()
         self.addCleanup(poll.stop)
         self.work = ch.workspace('r1', self.base)
@@ -236,12 +236,12 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         # a process that ignores the hard-limit interrupt: stdin closes, the group is stopped after the grace
         argv = [sys.executable, '-c', 'import sys,time;sys.stdin.read();open("report/r.md","w").write("x");time.sleep(30)']
         seen = {}
-        grace, ch.HARD_GRACE = ch.HARD_GRACE, 0.05   # one real process group: limit + grace is the floor, about 0.25 s
+        grace, cs.HARD_GRACE = cs.HARD_GRACE, 0.05   # one real process group: limit + grace is the floor, about 0.25 s
         try:
             result = ch.execute(out, 'p', argv, {'PATH': os.environ['PATH']}, self.work, limit=0.2,
                                 on_start=lambda process, text: seen.setdefault('pid', process.pid) and text + 'q')
         finally:
-            ch.HARD_GRACE = grace
+            cs.HARD_GRACE = grace
         self.assertTrue(result['hard_interrupt'])
         self.assertLess(result['wall_seconds'], 10)
         self.assertEqual(result['changed_files'], ['report/r.md'])
@@ -257,8 +257,8 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         for k in ('USAGE_GUARD_RUNS', 'USAGE_GUARD_DIR'):
             self.addCleanup(os.environ.pop, k, None)
             os.environ[k] = str(self.base / k)
-        self.addCleanup(setattr, ch, 'ANTHROPIC_START_CAP', ch.ANTHROPIC_START_CAP)
-        ch.ANTHROPIC_START_CAP = (2, 3600)
+        self.addCleanup(setattr, cs, 'ANTHROPIC_START_CAP', cs.ANTHROPIC_START_CAP)
+        cs.ANTHROPIC_START_CAP = (2, 3600)
         argv = [sys.executable, '-c', 'import sys;sys.stdin.readline();print(\'{"type":"result","subtype":"success"}\',flush=True)', '--model', 'sonnet', '--effort', 'high']
         seen = []
         def go(env, name):
