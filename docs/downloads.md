@@ -1,6 +1,6 @@
 # 下载与恢复清单
 
-本机已于 2026-11-26 安装 v0.2.22（引擎 0.1.69），见[升级报告](../reports/v0.2.22/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.22/verify-150k-sr.md)；前一版 v0.2.19（引擎 0.1.65，2026-11-23 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261126-071251-272419` 供回退。后续升级待办见所在机器的状态页。单个不超过1GB的文件可由助手下载；超过1GB的模型等由用户下载，来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
+本机已于 2026-11-28 安装 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。单个不超过1GB的文件可由助手下载；超过1GB的模型等由用户下载，来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
 
 探索下载的候选模型、分词器和配套文件统一放工程`.tmp/`；仅在确认需要采用后才进入`artifacts/`。工程长期保留公共来源、固定版本、大小、SHA及必要结果，临时缓存位置不表示已采用或已部署；清空临时目录后重新下载／准备。此规则同时适用于助手和提供给用户的探索下载路径。
 
@@ -12,18 +12,28 @@
 - 本地产物：pack 522,458,112 字节，SHA-256 `cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1`（与上游钉死值一致），落地安装目录 `data\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack` 加 `draft_vocab.bin`。总写盘约 1.2 GB 下载加 0.5 GB pack。
 - 注意：pack 已在本机，若以后去掉模板的 `"drafting": "mtp"` 钉死，Auto 会悄悄换成 DFlash2。需要恢复时重新执行 `strata drafting fetch --data-dir <安装目录>\data`。
 
-## Strata v0.2.22（本机已安装）
+## Strata v0.2.23（本机已安装）
 
-2026-11-26 由 `strata/upgrade-v0222` 经 `direct-dl.py` Class A 直连下载并核对，同日装为生产。发布 `v0.2.22`（提交 `b28ca95e3e6847f2d5e317994f253b66716deeaa`，Control 与引擎 `0.1.69`），引擎 `build_id: a5bfe0369bfb+cuda13.0`（支持 `sm_75`/`sm_86`/`sm_89`/`sm_120`/`compute_120`，最低驱动 NVIDIA `580.65`）。合计下载约 `544 MB`（`543,916,550` 字节）；Control zip 不需要，没有下载。
+2026-11-28 由 `strata/upgrade-v0223` 经 `direct-dl.py` 优先直连下载（物理网卡 `Ethernet` Class A/B，VPN 当日流量 `0 B`）并核对，同日装为生产。发布 `v0.2.23`（提交 `4560d03793482ef367294cfbd86a4df8d5679e72`，Control 与引擎 `0.1.70`），引擎 `build_id: ebda56cbaa19+cuda13.0`（支持 `sm_75`/`sm_86`/`sm_89`/`sm_120`/`compute_120`）。合计下载 `544,860,248` 字节（约 `544.9 MB`）。
+
+- 引擎：[strata-engine-0.1.70-windows-x86_64-cuda-cuda13.tar.gz](https://github.com/Niko1221/Strata/releases/download/v0.2.23/strata-engine-0.1.70-windows-x86_64-cuda-cuda13.tar.gz)，`494708298` 字节，SHA256 `b8a45d1c495af4ff37fe7a1db530646214ffee80a99145aefd856f2d9cfd6757`，清单 SHA `2354706e2df7fffc7a24293971d54da9fd8dac8871bd13e527db4de5d30e22a4`。
+- feed：[strata-feed.json](https://github.com/Niko1221/Strata/releases/download/v0.2.23/strata-feed.json)，`38581` 字节，SHA256 `5c375745afb0e04c21fa7d7365880a074ea75038e42b3fe0a35fddaacc141a51`（sequence `138`），Ed25519 签名（`strata-feed.json.sig`，`151` 字节，SHA256 `a476394980d71ab38b5d678ed5c0d373fcafc3fe9006eda32956c1ab7f30503c`，密钥 `5d1bc23abbeffd0d`）与引擎清单签名均核验通过。
+- 校验清单：`SHA256SUMS.txt`（`4435` 字节，SHA256 `e2b68563adf5e074b6dabc05e955427edc46b002ede7b133e2c5e35fb5d81feb`）。
+- 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.23.zip)，`50108783` 字节，本地 SHA256 `d994541a04bd407143fa3f01f10f76aa9c6ad973594b66dc3ff769bfd84770d0`。相对 `0.2.22` 审查绑定 `AGENTS.md`（SHA `5622ab9a8c8a99c4c5738b5527bb9c1a5589f8e43231178051b95dd570086d89`），`terminal/requirements.txt`（`8036a1c8…ecfb`）与 `MODEL_CARD_SAMPLING["qwen4exp"]` 未变。
+- 工程制品目录为 `artifacts/strata/0.2.23/`，`config/artifacts/strata-release.json` 已指向本版。`v0.2.22` 完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。
+
+## Strata v0.2.22（本机前一版，制品与安装备份留作回退）
+
+2026-11-26 由 `strata/upgrade-v0222` 经 `direct-dl.py` Class A 直连下载并核对，同日装为生产；2026-11-28 升级至 `v0.2.23`，本版安装前完整目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退，`artifacts/strata/0.2.22/` 仍保留作前一版制品。发布 `v0.2.22`（提交 `b28ca95e3e6847f2d5e317994f253b66716deeaa`，Control 与引擎 `0.1.69`），引擎 `build_id: a5bfe0369bfb+cuda13.0`（支持 `sm_75`/`sm_86`/`sm_89`/`sm_120`/`compute_120`，最低驱动 NVIDIA `580.65`）。合计下载约 `544 MB`（`543,916,550` 字节）；Control zip 不需要，没有下载。
 
 - 引擎：[strata-engine-0.1.69-windows-x86_64-cuda-cuda13.tar.gz](https://github.com/Niko1221/Strata/releases/download/v0.2.22/strata-engine-0.1.69-windows-x86_64-cuda-cuda13.tar.gz)，`494711524` 字节，SHA256 `2da49e49c72fa845c33513ba674b5c6735c35a713b66d0305dd793011e0c59d3`，清单 SHA `7ac20626c8ac4f7e2300fb531632f9c1c57695182f51af508fa124bf46495834`。
 - feed：[strata-feed.json](https://github.com/Niko1221/Strata/releases/download/v0.2.22/strata-feed.json)，`38811` 字节，SHA256 `0060cac30a8cbc89cd7a06df33a06d5e988909c0fb303f835c975f7ba1b66cd5`（sequence `136`），Ed25519 签名（`strata-feed.json.sig`，`151` 字节，SHA256 `b8c941f15e2bdc947124ffb02706c7a7a0aafb9e36e3134433c3eef141bae3ae`，密钥 `5d1bc23abbeffd0d`）核验通过；feed 里引擎 URL 为相对文件名。
 - 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.22.zip)，`49166064` 字节，本地 SHA256 `fe39c452067008a6933334b2dc35ac88fcd058f0d908d86559ea23c08a6f7f06`（顶层目录 `Strata-0.2.22/`，ZIP 注释为标签提交）。相对 `0.2.19` 审查绑定 `AGENTS.md`（SHA `6d18148f14efb650eee342d3d7ed950759eb8a76e5a095cc056cad8adce32580`），`terminal/requirements.txt`（`8036a1c8…ecfb`）与 `MODEL_CARD_SAMPLING["qwen4exp"]` 未变。
-- 工程制品目录为 `artifacts/strata/0.2.22/`，`config/artifacts/strata-release.json` 已指向本版。`v0.2.19` 完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261126-071251-272419` 供回退（`0.2.18` 与更早版本仅留以下来源与 SHA 记录）。
+- 工程制品目录为 `artifacts/strata/0.2.22/`，`0.2.19` 本地安装备份与较早部署备份已随例行清理移除（下仅保留来源与 SHA 记录）。
 
-## Strata v0.2.19（本机前一版，安装备份留作回退）
+## Strata v0.2.19（旧版，本地文件已删）
 
-2026-11-23 由 up0219 下载并核对，同日装为生产；2026-11-26 升级至 v0.2.22，本版安装前完整目录备份保留于 `.tmp/maintenance-backups/release-backup-20261126-071251-272419`。发布 v0.2.19（提交 `c6f6427d9de9016fd92d13e29740f65625261df7`，Control 与引擎 0.1.65），引擎 build_id `26350e4387b8+cuda13.0`。上游在同架构（sm_86）显卡上测得解码快 13% 到 20%、提示读取快 12% 到 26%。合计下载约 537 MB；Control zip 不需要，没有下载。
+2026-11-23 由 up0219 下载并核对，同日装为生产；2026-11-26 升级至 v0.2.22，2026-11-28 升级至 v0.2.23 后旧备份已清理。发布 v0.2.19（提交 `c6f6427d9de9016fd92d13e29740f65625261df7`，Control 与引擎 0.1.65），引擎 build_id `26350e4387b8+cuda13.0`。上游在同架构（sm_86）显卡上测得解码快 13% 到 20%、提示读取快 12% 到 26%。合计下载约 537 MB；Control zip 不需要，没有下载。
 
 - 引擎：[strata-engine-0.1.65-windows-x86_64-cuda-cuda13.tar.gz](https://github.com/Niko1221/Strata/releases/download/v0.2.19/strata-engine-0.1.65-windows-x86_64-cuda-cuda13.tar.gz)，490092153 字节，官方 SHA256 `2d1891971799a3327d37a2ccbc01561baae18042d2bf6abd7c5715950e7bf0e9`，与 API digest 一致，清单 SHA `0110bdc8…52a65aa`。
 - feed：[strata-feed.json](https://github.com/Niko1221/Strata/releases/download/v0.2.19/strata-feed.json)，38126 字节，SHA256 `b1ed1be130dadf3e1a763fc1ce60681ca47132ef1ed91eec74f7a9e6d603df2a`（sequence 131），Ed25519 签名（`5d1bc23abbeffd0d`）核验通过；feed 里引擎 URL 为相对文件名。

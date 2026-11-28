@@ -1,20 +1,20 @@
 {
   "schema_version": 1,
-  "version": "0.2.22",
-  "commit": "b28ca95e3e6847f2d5e317994f253b66716deeaa",
-  "engine_version": "0.1.69",
+  "version": "0.2.23",
+  "commit": "4560d03793482ef367294cfbd86a4df8d5679e72",
+  "engine_version": "0.1.70",
   "source": {
-    "project_file": "artifacts/strata/0.2.22/Strata-0.2.22.zip",
-    "bytes": 49166064,
-    "sha256": "fe39c452067008a6933334b2dc35ac88fcd058f0d908d86559ea23c08a6f7f06",
-    "url": "https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.22.zip"
+    "project_file": "artifacts/strata/0.2.23/Strata-0.2.23.zip",
+    "bytes": 50108783,
+    "sha256": "d994541a04bd407143fa3f01f10f76aa9c6ad973594b66dc3ff769bfd84770d0",
+    "url": "https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.23.zip"
   },
   "engine": {
-    "project_file": "artifacts/strata/0.2.22/strata-engine-0.1.69-windows-x86_64-cuda-cuda13.tar.gz",
-    "bytes": 494711524,
-    "sha256": "2da49e49c72fa845c33513ba674b5c6735c35a713b66d0305dd793011e0c59d3",
-    "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.22/strata-engine-0.1.69-windows-x86_64-cuda-cuda13.tar.gz",
-    "manifest_sha256": "7ac20626c8ac4f7e2300fb531632f9c1c57695182f51af508fa124bf46495834",
-    "build_id": "a5bfe0369bfb+cuda13.0"
+    "project_file": "artifacts/strata/0.2.23/strata-engine-0.1.70-windows-x86_64-cuda-cuda13.tar.gz",
+    "bytes": 494708298,
+    "sha256": "b8a45d1c495af4ff37fe7a1db530646214ffee80a99145aefd856f2d9cfd6757",
+    "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.23/strata-engine-0.1.70-windows-x86_64-cuda-cuda13.tar.gz",
+    "manifest_sha256": "2354706e2df7fffc7a24293971d54da9fd8dac8871bd13e527db4de5d30e22a4",
+    "build_id": "ebda56cbaa19+cuda13.0"
   }
 }
