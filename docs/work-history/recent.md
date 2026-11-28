@@ -2,6 +2,11 @@
 
 2026-10-30 起的新完成项写在这里。此前共用的历史保存在[旧工作记录](../work-history.md)。
 
+## 2026-11-28
+
+- 升级到 Strata `v0.2.23`（引擎 `0.1.70`，commit `4560d037`），保留 `v0.2.22` 备份（`.tmp/maintenance-backups/release-backup-20261128-093409-912513`），核对 `MODEL_CARD_SAMPLING["qwen4exp"]` 与 `requirements.txt` 未变、`STRATA_ROUTE_PRIOR=1.5`/`STRATA_ROUTE_TAIL_SKIP=7`、MTP 草稿器（`Q2_0 S2`）、启动提示 SHA 与 `config/frontend.json` 一致，通过 Codex `X1` 隔离冒烟（读写沙盒两次均正常归还租约；本机未装 `claude` CLI）；见[升级报告](../../reports/v0.2.23/upgrade.md)。
+- 完成方案 A 150K 复验（`n=3`）：`KV streaming: 20480` 未降格（pinned RAM `2.44 GiB`）、`expert_slots=5098`（实占 `5012` 槽 / `8.14 GiB`）、引擎解码总量比 `156.61 tok/s`（均值 `156.14 ± 4.83 tok/s`，较 `v0.2.22` `151.43 tok/s` 提升 `+3.42%`，无回归免测 `STRATA_DOT_X4=0`）、加载 `30.29 ± 1.60 s`；完成 ARW Spec Readiness 门控（`n=3` 全部 `succeeded/valid`，ARW 耗时 `450.0 ± 13.7 s`），事后清理遗留租约确认 `/health` `lease == "free"` 且显存回落至 `662 MiB`；见[复验报告](../../reports/v0.2.23/verify-150k-sr.md)。
+
 ## 2026-11-26
 
 - 升级到 Strata `v0.2.22`（引擎 `0.1.69`，commit `b28ca95e`），保留 `v0.2.19` 备份（`.tmp/maintenance-backups/release-backup-20261126-071251-272419`），核对 `MODEL_CARD_SAMPLING` 未变、`STRATA_ROUTE_PRIOR=1.5`/`STRATA_ROUTE_TAIL_SKIP=7` 与启动提示 SHA 一致，通过 Codex `X1` 隔离冒烟（本机未装 `claude` CLI）；见[升级报告](../../reports/v0.2.22/upgrade.md)。
