@@ -22,18 +22,18 @@ class NoWatch:
     def start(self): pass
 
 
-def cell(tmp, outcomes, count=2, first=1):
+def cell(tmp, outcomes, count=2, first=1, work='w', guard=None):
     queue = list(outcomes)
     def instance(work, scenario, name, session=None, effort=None, started=None):
         path = Path(tmp) / name
         path.mkdir()
         (path / 'score.json').write_text('{}')
         return queue.pop(0), path, 5.0
-    guard = mock.MagicMock()
+    guard = mock.MagicMock() if guard is None else guard
     with mock.patch.object(measure, 'guard_runs', guard), \
             mock.patch.object(measure.arw_run, 'expected_startup_sha', return_value='x'), \
             mock.patch.object(measure, 'StartupWatch', NoWatch), mock.patch('builtins.print'):
-        return measure.run_cell('w', 'spec-readiness', Path(tmp) / 'out', count, first=first, instance=instance)
+        return measure.run_cell(work, 'spec-readiness', Path(tmp) / 'out', count, first=first, instance=instance)
 
 
 class CellTests(unittest.TestCase):
@@ -70,6 +70,13 @@ class CellTests(unittest.TestCase):
             with self.assertRaises(IndexError):
                 cell(tmp, [result(True)], count=2)  # the second instance has no outcome left: the fake runner fails
             self.assertEqual(len(json.loads((Path(tmp) / 'out/records.json').read_text())), 1)
+
+    def test_cell_registers_isolated_codex_home(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / 'work'
+            guard = mock.MagicMock()
+            cell(tmp, [result(True)], count=1, work=work, guard=guard)
+            self.assertEqual(guard.registered.call_args.kwargs['home'], str(measure.arw_run.paths(work)['codex_home']))
 
 
 def wait_binding(watch):
