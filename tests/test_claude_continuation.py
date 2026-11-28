@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tools.strata import claude_headless as ch
+from tools.strata import claude_headless as ch, claude_stream as cs
 from tools.strata.review_deadlines import REMINDER
 
 FAKE = r'''
@@ -117,7 +117,7 @@ class ContinuationTest(unittest.TestCase):
         patcher = mock.patch.object(ch, 'SHARED_TMP_ROOT', self.base / 'fake-tmp-root')
         patcher.start()
         self.addCleanup(patcher.stop)
-        poll = mock.patch.object(ch, 'POLL', 0.005)  # the polling interval only paces the loop, not what it decides
+        poll = mock.patch.object(cs, 'POLL', 0.005)  # the polling interval only paces the loop, not what it decides
         poll.start()
         self.addCleanup(poll.stop)
         self.work = self.base / 'work'
@@ -169,7 +169,7 @@ class ContinuationTest(unittest.TestCase):
 
     def test_early_exits_pause_then_repeat_and_the_user_continues(self):
         # The pause logic is the same at any threshold; the real 10 / 5 would cost 16 fake processes, so 1 / 1 run here.
-        with mock.patch.object(ch, 'EARLY_EXIT_PAUSE_AT', 1), mock.patch.object(ch, 'EARLY_EXIT_PAUSE_STEP', 1):
+        with mock.patch.object(cs, 'EARLY_EXIT_PAUSE_AT', 1), mock.patch.object(cs, 'EARLY_EXIT_PAUSE_STEP', 1):
             script = [{'write': '- partial\n', 'result': INCOMPLETE}] * 2 + [{'result': READY}]
             result = self.run_script(script)
         c = result['continuation']

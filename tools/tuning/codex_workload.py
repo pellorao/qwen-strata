@@ -13,24 +13,21 @@ Code mechanism check.
     python3 -m tools.tuning.codex_workload claude-window --plan PLAN --out DIR --condition NAME
 """
 import argparse
-from collections import Counter
 from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import subprocess
 import time
 
 from tools import guard_runs
 from tools.tuning import staged_decision, window_bank
-from tools.strata.native_cli_binding import CODEX, CODEX_VENDOR
-from tools.strata.providers import CREDENTIAL_PATTERNS, CREDENTIAL_VARIABLES
+from tools.tuning.codex_overrides import CATALOG, ROOT, codex_overrides, isolation, toml_value
+from tools.tuning.codex_rollout import ack_problems, analyse_session, message_text, rollout, turn_label, window_effect
+from tools.strata.native_cli_binding import CODEX
 
-ROOT = Path(__file__).resolve().parents[2]
-CATALOG = ROOT / 'config/model-catalog.json'
 STARTUP = ROOT / 'config/prompts/startup-instructions.txt'
 TIERS = {156584: 100000, 206584: 150000}
 KILL_GRACE_SECONDS = 5          # SIGTERM to the session's process group, then SIGKILL
@@ -84,59 +81,6 @@ def next_round(sampled, round_number, conditions=None):
     base = [c for c in (conditions or sampled) if c in sampled]
     order = base if round_number % 2 == 0 else base[::-1]
     return [c for c in order for _ in range(2)]
-
-
-def isolation(folder):
-    """Native Codex permission profile: tool commands see only the system minimum, the Codex binary (the sandbox
-    helper re-executes it) and this session's workspace (read only: window recall needs no files), never the
-    workload, the project, CODEX_HOME or /tmp.  The provider key is kept out of the shell environment.
-    Codex would otherwise add its own CODEX_HOME (the live rollout we analyse) as readable, so it is denied.
-    Verified without a model by tools.tuning.sandbox_probe."""
-    workspace = str((Path(folder) / 'workspace').resolve())
-    return {'default_permissions': 'tuning_workspace',
-            'permissions.tuning_workspace.filesystem': {
-                ':minimal': 'read', str(CODEX_VENDOR): 'read',
-                workspace: 'read',
-                str((Path(folder) / 'codex-home').resolve()): 'none'},
-            'shell_environment_policy.exclude': ['STRATA_*', 'CODEX_*', *CREDENTIAL_VARIABLES, *CREDENTIAL_PATTERNS],
-            'shell_environment_policy.set': {'TMPDIR': workspace}}
-
-
-def codex_overrides(plan, spec, folder, base_url):
-    """`-c` overrides for one Codex session; the compaction prompt is the project base plus the native supplement."""
-    from tools.metrics.prompt_policy import compaction_config
-    from tools.strata.review_catalog import local_review_catalog
-    slug = 'qwen3.8-flash-next-' + plan['model'].lower()
-    catalog = local_review_catalog(CATALOG, folder / 'catalog.json', plan['model'], spec['context_window'])
-    values = {'model': slug, 'model_provider': 'qwen_strata', 'model_catalog_json': str(catalog),
-              'model_context_window': spec['context_window'],
-              'model_auto_compact_token_limit': spec['threshold'], 'model_auto_compact_token_limit_scope': 'total',
-              'model_reasoning_effort': plan['fixed_conditions']['effort'], 'web_search': 'disabled',
-              'approval_policy': 'never', 'agents.enabled': False, 'features.memories': False,
-              # Codex 0.162 otherwise clones the curated plugin marketplace (~105 MB git checkout) into every fresh
-              # CODEX_HOME at startup; its instructions never reach the model (plugins_instructions stays false).
-              'features.plugins': False,
-              'model_providers.qwen_strata.name': 'Local Strata tuning workload',
-              'model_providers.qwen_strata.base_url': base_url,
-              'model_providers.qwen_strata.wire_api': 'responses',
-              'model_providers.qwen_strata.env_key': 'STRATA_API_KEY',
-              'model_providers.qwen_strata.requires_openai_auth': False,
-              'model_providers.qwen_strata.supports_websockets': False,
-              'model_providers.qwen_strata.request_max_retries': 0,
-              'model_providers.qwen_strata.stream_max_retries': 0,
-              **isolation(folder)}
-    values = compaction_config(values, folder / 'prompt-policy')
-    args = []
-    for key, value in values.items():
-        args += ['-c', key + '=' + toml_value(value)]
-    return args
-
-
-def toml_value(value):
-    """JSON already is TOML for strings, numbers, booleans and arrays; tables need TOML's inline form."""
-    if isinstance(value, dict):
-        return '{' + ', '.join(json.dumps(k) + ' = ' + toml_value(v) for k, v in value.items()) + '}'
-    return json.dumps(value)
 
 
 def run_limited(command, prompt, out, cwd, env, timeout):
@@ -202,146 +146,6 @@ def codex_exec(args, workspace, home, key, prompt, log, timeout, resume=None):
         if event.get('type') == 'thread.started':
             thread = event.get('thread_id')
     return code, thread, time.monotonic() - started
-
-
-def rollout(home, timed_out=False):
-    """The single session file under this isolated CODEX_HOME (None if a forced stop came before Codex wrote it)."""
-    files = sorted(Path(home).glob('sessions/**/rollout-*.jsonl'))
-    if not files and timed_out:
-        return None
-    if len(files) != 1:
-        raise RuntimeError(f'Expected one Codex session in {home}, found {len(files)}')
-    return files[0]
-
-
-def turn_label(text):
-    """The workload turn a user message is: opening, batch NN, questions N (window v2), else 'task'; None for
-    harness context (environment, AGENTS.md) and compaction summaries."""
-    if text.startswith('<') or text.startswith('# AGENTS.md'):
-        return None
-    batch = re.match(r'Batch (\d+)/', text)
-    checkpoint = re.match(r'Checkpoint (\d+) of ', text)
-    if text.startswith('This is a long-context'):
-        return 'opening'
-    return f'batch {batch.group(1)}' if batch else f'questions {checkpoint.group(1)}' if checkpoint else 'task'
-
-
-def message_text(payload):
-    return ''.join(c.get('text', '') for c in payload.get('content', []) if isinstance(c, dict))
-
-
-def analyse_session(path, in_text=None):
-    """Compactions (with the turn they follow and the turns kept raw), tool calls, repetition, the assistant's final
-    reply per turn, and per question turn the window timeline: which turns were still raw context when it was
-    answered, after which turns compactions happened, and the input of its last request (`window_bank.score`).
-    A rollout cut by a forced stop may end in a partial line, which is skipped."""
-    events = []
-    for line in (Path(path).read_text().splitlines() if path else []):
-        try:
-            events.append(json.loads(line))
-        except ValueError:
-            continue
-    calls, replies, compactions, last_user = [], [], [], None
-    current, raw, timeline, summary_candidate, compacted_in_turn = None, [], [], False, False
-    texts = {}  # raw label -> the text Codex still holds for it (the oldest kept message may be truncated)
-
-    def mark_raw(point):
-        point['raw'] = list(raw)
-        point['compactions_after'] = [c['after_user_turn'] for c in compactions]
-        if in_text:
-            point['in_text_ids'] = in_text(point['label'], [texts[k] for k in raw if k in texts])
-    for e in events:
-        p = e.get('payload') or {}
-        if e.get('type') == 'compacted':
-            # Codex records the compaction's own summary as an assistant message just before this event (inside the
-            # turn that was running); it is not that turn's reply.
-            history = [message_text(x) for x in p.get('replacement_history') or [] if isinstance(x, dict)]
-            last_text = current['texts'][-1] if current is not None and current['texts'] else None
-            if summary_candidate and last_text and (last_text.strip() == (p.get('message') or '').strip()
-                                                    or any(last_text.strip() in h for h in history)):
-                current['texts'].pop()
-                current['text'] = current['texts'][-1] if current['texts'] else None
-            summary_candidate = False
-            kept = [turn_label(message_text(x)) for x in p.get('replacement_history') or []
-                    if isinstance(x, dict) and x.get('type') == 'message' and x.get('role') == 'user']
-            raw = [k for k in kept if k and k != 'task']
-            texts = {turn_label(t): t for t in (message_text(x) for x in p.get('replacement_history') or []
-                                                 if isinstance(x, dict) and x.get('type') == 'message'
-                                                 and x.get('role') == 'user') if turn_label(t) not in (None, 'task')}
-            summary = p.get('message') or next((h for h in history if turn_label(h) == 'task'), None)
-            compactions.append({'after_user_turn': last_user, 'kept_raw': list(raw), 'summary': summary})
-            compacted_in_turn = True
-        if e.get('type') == 'event_msg' and p.get('type') == 'token_count' and p.get('info') and current is not None \
-                and not compacted_in_turn:  # the turn's own last request, not the compaction's reset count
-            current['input_tokens'] = p['info']['last_token_usage'].get('input_tokens')
-        if e.get('type') != 'response_item':
-            continue
-        if p.get('type') == 'message' and p.get('role') == 'user':
-            label = turn_label(message_text(p))
-            if label is None:
-                continue
-            last_user = label
-            raw.append(label)
-            texts[label] = message_text(p)
-            current = {'turn': label, 'text': None, 'texts': [], 'input_tokens': None}
-            summary_candidate = compacted_in_turn = False
-            replies.append(current)
-            if label.startswith('questions '):
-                timeline.append({'label': label, 'point': current})
-                mark_raw(timeline[-1])
-        elif p.get('type') == 'message' and p.get('role') == 'assistant' and current is not None:
-            current['text'] = message_text(p)
-            current['texts'].append(current['text'])
-            summary_candidate = True
-            if current['turn'].startswith('questions ') and not compacted_in_turn:
-                mark_raw(timeline[-1])
-        elif p.get('type') in ('function_call', 'custom_tool_call', 'local_shell_call'):
-            summary_candidate = False
-            calls.append({'name': p.get('name') or p.get('type'),
-                          'arguments': p.get('arguments') or p.get('input') or json.dumps(p.get('action'))})
-    signature = [(c['name'], c['arguments']) for c in calls]
-    longest, run = 0, 0
-    for i, s in enumerate(signature):
-        run = run + 1 if i and s == signature[i - 1] else 1
-        longest = max(longest, run)
-    repeated = Counter(signature)
-    texts = [r['text'] for r in replies if r['text']]
-    repeated_lines = max((max(Counter(l for l in t.splitlines() if l.strip()).values(), default=0) for t in texts),
-                         default=0)
-    points = [{'label': t['label'], 'raw': t.get('raw', []), 'compactions_after': t.get('compactions_after', []),
-               'context_tokens': t['point']['input_tokens'], 'answered': t['point']['text'] is not None,
-               **({'in_text_ids': t['in_text_ids']} if 'in_text_ids' in t else {})}
-              for t in timeline]
-    return {'compactions': compactions, 'tool_calls': len(calls), 'calls': calls,
-            'loop': {'longest_identical_call_run': longest,
-                     'calls_repeated_3_or_more': sum(v for v in repeated.values() if v >= 3),
-                     'duplicate_replies': len(texts) - len(set(texts)),
-                     'max_repeated_line_in_a_reply': repeated_lines},
-            'replies': replies, 'timeline': points}
-
-
-def window_effect(spec, analysis, minimum_compactions=None):
-    """Did compaction happen as this window condition must make it happen (design §2.3: 156584 at least twice,
-    206584 at least once over the whole conversation), and no tool call at all (a recall session uses none)?"""
-    problems, count, tier = [], len(analysis['compactions']), spec['context_window']
-    needed = (minimum_compactions or {156584: 2, 206584: 1})[tier]
-    if count < needed:
-        problems.append(f'{tier} compacted {count} times, fewer than {needed}')
-    if analysis['tool_calls']:
-        problems.append(f'{analysis["tool_calls"]} tool calls in a conversation-only recall session')
-    return problems
-
-
-def ack_problems(analysis):
-    """Batch turns whose reply is not exactly `ACK nn` for that batch (recorded, not an invalidity)."""
-    bad = []
-    for r in analysis['replies']:
-        if r['turn'].startswith('batch ') or r['turn'] == 'opening':
-            want = '00' if r['turn'] == 'opening' else r['turn'].split()[1]
-            match = window_bank.ACK.match(r['text'] or '')
-            if not match or match.group(1) != want:
-                bad.append({'turn': r['turn'], 'reply': (r['text'] or '')[:200]})
-    return bad
 
 
 def run_conversation(plan, sequence, folder, args_for, key, settle, seconds_limit, mark=None, in_text=None):
