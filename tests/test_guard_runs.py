@@ -41,6 +41,27 @@ class GuardRunsTest(unittest.TestCase):
             self.assertEqual([(r['label'], r['harness'], r['model'], r['source']) for r in runs], [('qs:t', 'claude', 'sonnet', 'claude-sub')])
         self.assertEqual(self.live(), [])
 
+    def test_registered_forwards_home_to_usage_guard(self):
+        codex_home = str(Path(self.tmp.name) / 'codex-home')
+        with guard_runs.registered('qs:arw', 'codex', home=codex_home):
+            runs = self.live()
+            self.assertEqual(len(runs), 1)
+            self.assertEqual(runs[0].get('home'), codex_home)
+        self.assertEqual(self.live(), [])
+
+    def test_registered_omits_home_when_none_for_legacy_usage_guard(self):
+        calls = []
+        class LegacyUsageGuard:
+            def register(self, label, harness, model='', effort='', source='', pid=None):
+                calls.append((label, harness, model, effort, source, pid))
+                return None
+        saved = guard_runs._ug
+        self.addCleanup(setattr, guard_runs, '_ug', saved)
+        guard_runs._ug = LegacyUsageGuard()
+        with guard_runs.registered('qs:legacy', 'codex'):
+            pass
+        self.assertEqual(calls, [('qs:legacy', 'codex', '', '', '', None)])
+
     def test_rate_stops_the_start_over_the_cap_and_blocks_until_acked(self):
         guard_runs.rate('qs:t', 2, 3600)
         guard_runs.rate('qs:t', 2, 3600)

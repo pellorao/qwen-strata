@@ -57,10 +57,13 @@ def rate(label, max_starts, per_secs):
 
 
 @contextlib.contextmanager
-def registered(label, harness, model='', effort='', source='', pid=None):
-    """Register a model run for the status page for the duration of the block (pid: the process that lives as long as the run)."""
+def registered(label, harness, model='', effort='', source='', pid=None, home=None):
+    """Register a model run for the status page for the duration of the block (pid: the process that lives as long as the run; home: isolated CODEX_HOME)."""
     ug = _lib()
-    run = ug.register(label, harness, model=model, effort=effort, source=source, pid=pid) if ug else None
+    kwargs = dict(model=model, effort=effort, source=source, pid=pid)
+    if home is not None:
+        kwargs['home'] = home
+    run = ug.register(label, harness, **kwargs) if ug else None
     try:
         yield run
     finally:

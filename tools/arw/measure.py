@@ -111,7 +111,8 @@ def run_cell(work, scenario, out, count, effort=arw_run.EFFORT, first=1, instanc
     valid = sum(1 for r in records if r['valid'])
     number = max([first] + [int(r['name'][1:]) + 1 for r in records])
     streak = (None, 0)
-    with guard_runs.registered(f'qwen-strata/arw-{scenario}', 'codex', model=arw_run.model_id(), effort=effort):
+    with guard_runs.registered(f'qwen-strata/arw-{scenario}', 'codex', model=arw_run.model_id(), effort=effort,
+                               home=str(arw_run.paths(work)['codex_home'])):
         while valid < count:
             name = f'a{number}'
             processes = []

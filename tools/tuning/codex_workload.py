@@ -147,7 +147,8 @@ def run_limited(command, prompt, out, cwd, env, timeout):
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
                                cwd=cwd, env=env, start_new_session=True)
     try:
-        with guard_runs.registered('qwen-strata:codex_workload', 'codex-local', pid=process.pid):   # the model is Strata, not the Codex plan
+        with guard_runs.registered('qwen-strata:codex_workload', 'codex-local', pid=process.pid,
+                                   home=(env or {}).get('CODEX_HOME')):   # the model is Strata, not the Codex plan
             process.communicate(prompt, timeout=max(timeout, 0.1))
         return process.returncode
     except subprocess.TimeoutExpired:

@@ -286,10 +286,12 @@ class CodexWorkloadTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             os.environ['USAGE_GUARD_RUNS'], os.environ['USAGE_GUARD_DIR'] = tmp + '/runs', tmp + '/ug'
             lib = codex_workload.guard_runs.LIB
-            script = f"import sys,json;sys.path.insert(0,{lib!r});import usage_guard;print(json.dumps([[r['harness'],r['label']] for r in usage_guard.live_runs()]))"
+            codex_home = str(Path(tmp) / 'codex-home')
+            script = f"import sys,json;sys.path.insert(0,{lib!r});import usage_guard;print(json.dumps([[r['harness'],r['label'],r.get('home')] for r in usage_guard.live_runs()]))"
             with open(Path(tmp) / 'log', 'w') as out:
-                self.assertEqual(codex_workload.run_limited([sys.executable, '-c', script], '', out, tmp, None, 20), 0)
-            self.assertEqual((Path(tmp) / 'log').read_text().strip(), '[["codex-local", "qwen-strata:codex_workload"]]')
+                env = dict(os.environ, CODEX_HOME=codex_home)
+                self.assertEqual(codex_workload.run_limited([sys.executable, '-c', script], '', out, tmp, env, 20), 0)
+            self.assertEqual((Path(tmp) / 'log').read_text().strip(), json.dumps([['codex-local', 'qwen-strata:codex_workload', codex_home]]))
             self.addCleanup(setattr, codex_workload, 'START_CAP', codex_workload.START_CAP)
             codex_workload.START_CAP = (1, 3600)   # one start was counted above
             with open(Path(tmp) / 'log', 'w') as out, self.assertRaises(codex_workload.guard_runs.Stopped):

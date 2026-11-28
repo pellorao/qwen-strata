@@ -71,6 +71,21 @@ class CellTests(unittest.TestCase):
                 cell(tmp, [result(True)], count=2)  # the second instance has no outcome left: the fake runner fails
             self.assertEqual(len(json.loads((Path(tmp) / 'out/records.json').read_text())), 1)
 
+    def test_cell_registers_isolated_codex_home(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / 'work'
+            def instance(w, scenario, name, session=None, effort=None, started=None):
+                path = Path(tmp) / name
+                path.mkdir()
+                (path / 'score.json').write_text('{}')
+                return result(True), path, 5.0
+            guard = mock.MagicMock()
+            with mock.patch.object(measure, 'guard_runs', guard), \
+                    mock.patch.object(measure.arw_run, 'expected_startup_sha', return_value='x'), \
+                    mock.patch.object(measure, 'StartupWatch', NoWatch), mock.patch('builtins.print'):
+                measure.run_cell(work, 'spec-readiness', Path(tmp) / 'out', 1, instance=instance)
+            self.assertEqual(guard.registered.call_args.kwargs['home'], str(measure.arw_run.paths(work)['codex_home']))
+
 
 def wait_binding(watch):
     for _ in range(100):
