@@ -456,5 +456,522 @@ class PassthroughTests(unittest.TestCase):
         self.assertEqual(self.upstream.seen[-1][2]['messages'], body['messages'])
 
 
+def new_test_frontend(model=None):
+    front = frontend.Frontend.__new__(frontend.Frontend)
+    front.model, front.lock = model or FakeModel(), threading.Lock()
+    front.key_sha256 = front.loaded_model = front.idle_since = None
+    front._shutting_down = False
+    front._state = frontend.LeaseState.FREE_STOPPED
+    front._snapshot = (frontend.LeaseState.FREE_STOPPED, None)
+    front.allowed = lambda client: True
+    front.search_results = frontend.hosted_search.Results()
+    front.new_search_session()
+    return front
+
+
+class StateMachineTests(unittest.TestCase):
+    def _make_state(self, state):
+        front = new_test_frontend()
+        key = None
+        if state is not frontend.LeaseState.FREE_STOPPED:
+            key = front.acquire()['key']
+        if state in (frontend.LeaseState.HELD_RUNNING, frontend.LeaseState.FREE_RUNNING):
+            front.start(key, {})
+        if state is frontend.LeaseState.FREE_RUNNING:
+            front.release(key)
+            key = None
+        if state is frontend.LeaseState.SHUTTING_DOWN:
+            front.shutdown(key)
+            key = None
+        with front.lock:
+            self.assertEqual(front._sync_state_locked(), state)
+        return front, key
+
+    def test_exhaustive_state_event_table(self):
+        for state in frontend.LeaseState:
+            for event in frontend.LeaseEvent:
+                with self.subTest(state=state.value, event=event.value):
+                    front, key = self._make_state(state)
+                    expected = frontend.TRANSITIONS.get((state, event))
+                    with front.lock:
+                        if expected is None:
+                            with self.assertRaises(frontend.Refused):
+                                front._transition_locked(event, key=key)
+                            self.assertEqual(front._state, state)
+                        else:
+                            kwargs = {'key': key}
+                            if event is frontend.LeaseEvent.ACQUIRE:
+                                kwargs = {'key_sha256': 'a' * 64, 'idle_since': None}
+                            elif event is frontend.LeaseEvent.RELEASE:
+                                kwargs['key_sha256'] = None
+                                kwargs['idle_since'] = 1.0 if state is frontend.LeaseState.HELD_RUNNING else None
+                            elif event is frontend.LeaseEvent.START:
+                                kwargs['loaded_model'] = 'm'
+                            elif event is frontend.LeaseEvent.STOP:
+                                kwargs['loaded_model'] = None
+                            elif event is frontend.LeaseEvent.IDLE_TIMEOUT:
+                                kwargs = {'loaded_model': None, 'idle_since': None}
+                            elif event is frontend.LeaseEvent.SHUTDOWN:
+                                kwargs['shutting_down'] = True
+                            self.assertEqual(front._transition_locked(event, **kwargs), expected)
+                            self.assertEqual(front._sync_state_locked(), expected)
+
+    def test_wrong_key_is_refused_in_held_states_for_all_key_events(self):
+        for state in (frontend.LeaseState.HELD_STOPPED, frontend.LeaseState.HELD_RUNNING):
+            front, _ = self._make_state(state)
+            for method in (lambda f: f.release('wrong'), lambda f: f.start('wrong', {}),
+                           lambda f: f.stop('wrong'), lambda f: f.status('wrong'),
+                           lambda f: f.require('wrong'), lambda f: f.begin_passthrough('wrong'),
+                           lambda f: f.shutdown('wrong')):
+                with self.assertRaises(frontend.Refused) as caught:
+                    method(front)
+                self.assertEqual(caught.exception.status, 403)
+
+    def test_health_returns_nonblocking_snapshot_during_model_load(self):
+        entered, release_load = threading.Event(), threading.Event()
+
+        class SlowStartModel(FakeModel):
+            def start(self, options):
+                entered.set()
+                release_load.wait(timeout=2)
+                return super().start(options)
+
+        front = new_test_frontend(SlowStartModel())
+        key = front.acquire()['key']
+        errors = []
+
+        def loader():
+            try:
+                front.start(key, {})
+            except Exception as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=loader)
+        thread.start()
+        self.assertTrue(entered.wait(timeout=2))
+        snap = front.health()
+        self.assertEqual(snap, {'service': 'qwen-strata-frontend', 'lease': 'held',
+                                'model': None, 'startup_instructions': None})
+        release_load.set()
+        thread.join(timeout=2)
+        self.assertEqual(errors, [])
+        self.assertEqual(front.health()['model'], 'qwen3.8-flash-next-iq3_xxs')
+
+
+class ConcurrencyTests(unittest.TestCase):
+    def test_concurrent_acquire_grants_exactly_one_lease(self):
+        for start_running in (False, True):
+            with self.subTest(start_running=start_running):
+                front = new_test_frontend()
+                if start_running:
+                    k0 = front.acquire()['key']
+                    front.start(k0, {})
+                    front.release(k0)
+                workers = 12
+                barrier = threading.Barrier(workers)
+                keys, conflicts, unexpected = [], [], []
+                lock = threading.Lock()
+
+                def attempt():
+                    barrier.wait()
+                    try:
+                        res = front.acquire()
+                        with lock:
+                            keys.append(res['key'])
+                    except frontend.Refused as err:
+                        with lock:
+                            conflicts.append(err.status)
+                    except Exception as exc:
+                        with lock:
+                            unexpected.append(exc)
+
+                threads = [threading.Thread(target=attempt) for _ in range(workers)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(timeout=2)
+                self.assertEqual(unexpected, [])
+                self.assertEqual(len(keys), 1)
+                self.assertEqual(conflicts, [409] * (workers - 1))
+
+    def test_status_waits_for_lock_and_never_races_stop(self):
+        stop_entered, allow_stop_finish = threading.Event(), threading.Event()
+        concurrent_calls = []
+
+        class SerializedModel(FakeModel):
+            def __init__(self):
+                super().__init__()
+                self.in_stop = False
+
+            def stop(self):
+                self.in_stop = True
+                stop_entered.set()
+                allow_stop_finish.wait(timeout=2)
+                try:
+                    return super().stop()
+                finally:
+                    self.in_stop = False
+
+            def status(self):
+                if self.in_stop:
+                    concurrent_calls.append('status_during_stop')
+                return super().status()
+
+        front = new_test_frontend(SerializedModel())
+        key = front.acquire()['key']
+        front.start(key, {})
+        results = []
+
+        stopper = threading.Thread(target=lambda: results.append(('stop', front.stop(key))))
+        stopper.start()
+        self.assertTrue(stop_entered.wait(timeout=2))
+
+        querier = threading.Thread(target=lambda: results.append(('status', front.status(key))))
+        querier.start()
+        # Give querier a brief moment to hit the lock before releasing stop.
+        allow_stop_finish.set()
+        stopper.join(timeout=2)
+        querier.join(timeout=2)
+        self.assertEqual(concurrent_calls, [])
+        self.assertEqual(dict(results)['status']['status'], 'stopped')
+
+    def test_shutdown_races_with_start_release_and_double_shutdown(self):
+        for mode in ('start', 'release', 'double_shutdown'):
+            with self.subTest(mode=mode):
+                for _ in range(15):
+                    front = new_test_frontend()
+                    key = front.acquire()['key']
+                    barrier = threading.Barrier(2)
+                    outcomes = {}
+                    lock = threading.Lock()
+
+                    def run_op(name, fn):
+                        barrier.wait()
+                        try:
+                            val = fn()
+                            with lock:
+                                outcomes[name] = ('ok', val)
+                        except frontend.Refused as err:
+                            with lock:
+                                outcomes[name] = ('refused', err.status)
+
+                    other = {
+                        'start': lambda: front.start(key, {}),
+                        'release': lambda: front.release(key),
+                        'double_shutdown': lambda: front.shutdown(key),
+                    }[mode]
+                    t1 = threading.Thread(target=run_op, args=('shutdown', lambda: front.shutdown(key)))
+                    t2 = threading.Thread(target=run_op, args=(mode, other))
+                    t1.start()
+                    t2.start()
+                    t1.join(timeout=2)
+                    t2.join(timeout=2)
+
+                    if mode == 'start':
+                        # Never both succeed: shutdown must not succeed while model starts/runs.
+                        self.assertFalse(outcomes['shutdown'][0] == 'ok' and outcomes['start'][0] == 'ok')
+                        if outcomes['shutdown'][0] == 'ok':
+                            self.assertTrue(front.model.stopped())
+                            self.assertEqual(outcomes['start'], ('refused', 503))
+                        else:
+                            self.assertEqual(outcomes['shutdown'], ('refused', 409))
+                    elif mode == 'release':
+                        self.assertFalse(outcomes['shutdown'][0] == 'ok' and outcomes['release'][0] == 'ok')
+                        if outcomes['shutdown'][0] == 'ok':
+                            self.assertEqual(outcomes['release'], ('refused', 503))
+                        else:
+                            self.assertEqual(outcomes['shutdown'], ('refused', 403))
+                    else:
+                        statuses = sorted([outcomes['shutdown'], outcomes['double_shutdown']], key=lambda x: x[0])
+                        self.assertEqual(statuses[0], ('ok', {'shutdown': True}))
+                        self.assertEqual(statuses[1], ('refused', 503))
+
+    def test_watch_idle_and_acquire_interleaving(self):
+        front = new_test_frontend()
+        stop_event = threading.Event()
+        calls = 0
+
+        def flaky_stop_if_idle():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError('transient stop error')
+            return frontend.Frontend.stop_if_idle(front, minutes=30)
+
+        with patch.object(frontend, 'IDLE_CHECK_SECONDS', 0.001):
+            watcher = threading.Thread(target=front.watch_idle, args=(stop_event,), daemon=True)
+            with patch.object(front, 'stop_if_idle', side_effect=flaky_stop_if_idle):
+                watcher.start()
+                key = front.acquire()['key']
+                front.start(key, {})
+                front.release(key)
+                with front.lock:
+                    front.idle_since -= 30 * 60
+                deadline = __import__('time').monotonic() + 2
+                while not front.model.stopped() and __import__('time').monotonic() < deadline:
+                    __import__('time').sleep(0.002)
+                stop_event.set()
+                watcher.join(timeout=2)
+        self.assertFalse(watcher.is_alive())
+        self.assertTrue(front.model.stopped())
+
+        # Concurrent stop_if_idle vs acquire never double-stops a newly leased model.
+        stop_entered, allow_stop = threading.Event(), threading.Event()
+
+        class BlockingStopModel(FakeModel):
+            def stop(self):
+                stop_entered.set()
+                allow_stop.wait(timeout=2)
+                return super().stop()
+
+        front2 = new_test_frontend(BlockingStopModel())
+        k = front2.acquire()['key']
+        front2.start(k, {})
+        front2.release(k)
+        with front2.lock:
+            front2.idle_since -= 30 * 60
+        idle_result = []
+        t = threading.Thread(target=lambda: idle_result.append(front2.stop_if_idle(30)))
+        t.start()
+        self.assertTrue(stop_entered.wait(timeout=2))
+        with self.assertRaises(frontend.Refused) as held:
+            front2.acquire()
+        self.assertEqual(held.exception.status, 409)
+        allow_stop.set()
+        t.join(timeout=2)
+        self.assertEqual(idle_result, [True])
+        self.assertTrue(front2.model.stopped())
+
+    def test_passthrough_sse_stops_when_lease_revoked_mid_stream(self):
+        for target, payload in (
+            ('/strata/v1/chat/completions', {'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}),
+            ('/strata/v1/responses', {'stream': True, 'input': 'hi'}),
+        ):
+            with self.subTest(target=target):
+                chunk1_sent = threading.Event()
+                allow_chunk2 = threading.Event()
+                upstream_broken = threading.Event()
+
+                class StreamingUpstream(BaseHTTPRequestHandler):
+                    protocol_version = 'HTTP/1.1'
+
+                    def log_message(self, *args):
+                        pass
+
+                    def do_POST(self):
+                        self.rfile.read(int(self.headers['Content-Length']))
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'text/event-stream')
+                        self.end_headers()
+                        if target.endswith('/responses'):
+                            first = (b'event: response.created\n'
+                                     b'data: {"type":"response.created","response":{"id":"r1"}}\n\n')
+                            second = (b'event: response.output_text.delta\n'
+                                      b'data: {"type":"response.output_text.delta","delta":"secret"}\n\n')
+                        else:
+                            first = b'data: {"chunk": 1}\n\n'
+                            second = b'data: {"chunk": 2}\n\n'
+                        self.wfile.write(first)
+                        self.wfile.flush()
+                        chunk1_sent.set()
+                        allow_chunk2.wait(timeout=2)
+                        try:
+                            self.wfile.write(second)
+                            self.wfile.flush()
+                        except OSError:
+                            upstream_broken.set()
+                        self.close_connection = True
+
+                upstream = serve(StreamingUpstream)
+                server = serve(frontend.Handler)
+                front = new_test_frontend()
+                front.model.port = upstream.server_port
+                server.frontend = front
+                conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                try:
+                    key = front.acquire()['key']
+                    front.start(key, {})
+                    conn.request('POST', target, json.dumps(payload),
+                                 {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+                    reply = conn.getresponse()
+                    self.assertEqual(reply.status, 200)
+                    self.assertTrue(chunk1_sent.wait(timeout=2))
+                    first_bytes = reply.read1(4096)
+                    self.assertTrue(first_bytes)
+                    front.release(key)
+                    allow_chunk2.set()
+                    rest = reply.read()
+                    self.assertNotIn(b'chunk": 2', rest)
+                    self.assertNotIn(b'secret', rest)
+                finally:
+                    conn.close()
+                    server.shutdown()
+                    server.server_close()
+                    upstream.shutdown()
+                    upstream.server_close()
+
+    def test_passthrough_revoked_during_prefill_returns_403(self):
+        prefill_started, release_done = threading.Event(), threading.Event()
+
+        class SlowPrefillUpstream(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                prefill_started.set()
+                release_done.wait(timeout=2)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                try:
+                    self.wfile.write(b'data: late\n\n')
+                except OSError:
+                    pass
+                self.close_connection = True
+
+        upstream = serve(SlowPrefillUpstream)
+        server = serve(frontend.Handler)
+        front = new_test_frontend()
+        front.model.port = upstream.server_port
+        server.frontend = front
+        conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+        try:
+            key = front.acquire()['key']
+            front.start(key, {})
+            conn.request('POST', '/strata/v1/chat/completions',
+                         json.dumps({'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}),
+                         {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            self.assertTrue(prefill_started.wait(timeout=2))
+            front.release(key)
+            release_done.set()
+            reply = conn.getresponse()
+            self.assertEqual(reply.status, 403)
+            reply.read()
+        finally:
+            conn.close()
+            server.shutdown()
+            server.server_close()
+            upstream.shutdown()
+            upstream.server_close()
+
+    def test_passthrough_and_stop_concurrent_race_never_errors_with_500(self):
+        upstream = serve(Upstream)
+        upstream.seen = []
+        server = serve(frontend.Handler)
+        front = new_test_frontend()
+        front.model.port = upstream.server_port
+        server.frontend = front
+        try:
+            for _ in range(10):
+                key = front.acquire()['key']
+                front.start(key, {})
+                barrier = threading.Barrier(4)
+                statuses, unexpected = [], []
+                lock = threading.Lock()
+
+                def hit_passthrough():
+                    c = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                    try:
+                        barrier.wait()
+                        c.request('POST', '/strata/v1/responses', json.dumps({'input': 'hi'}),
+                                  {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+                        r = c.getresponse()
+                        r.read()
+                        with lock:
+                            statuses.append(('pass', r.status))
+                    except Exception as exc:
+                        with lock:
+                            unexpected.append(exc)
+                    finally:
+                        c.close()
+
+                def hit_stop():
+                    c = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                    try:
+                        barrier.wait()
+                        c.request('POST', '/model/stop', '{}',
+                                  {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+                        r = c.getresponse()
+                        r.read()
+                        with lock:
+                            statuses.append(('stop', r.status))
+                    except Exception as exc:
+                        with lock:
+                            unexpected.append(exc)
+                    finally:
+                        c.close()
+
+                def hit_status():
+                    c = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                    try:
+                        barrier.wait()
+                        c.request('GET', '/model/status', None, {'Authorization': 'Bearer ' + key})
+                        r = c.getresponse()
+                        r.read()
+                        with lock:
+                            statuses.append(('status', r.status))
+                    except Exception as exc:
+                        with lock:
+                            unexpected.append(exc)
+                    finally:
+                        c.close()
+
+                threads = [
+                    threading.Thread(target=hit_passthrough),
+                    threading.Thread(target=hit_passthrough),
+                    threading.Thread(target=hit_stop),
+                    threading.Thread(target=hit_status),
+                ]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(timeout=5)
+                self.assertEqual(unexpected, [])
+                for kind, code in statuses:
+                    if kind == 'pass':
+                        self.assertIn(code, (200, 503))
+                    else:
+                        self.assertEqual(code, 200)
+                front.release(key)
+        finally:
+            server.shutdown()
+            server.server_close()
+            upstream.shutdown()
+            upstream.server_close()
+
+    def test_http_shutdown_refuses_while_running_and_transitions_cleanly(self):
+        server = serve(frontend.Handler)
+        front = new_test_frontend()
+        server.frontend = front
+        conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+        try:
+            key = front.acquire()['key']
+            front.start(key, {})
+            conn.request('POST', '/admin/shutdown', '{}',
+                         {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            reply = conn.getresponse()
+            reply.read()
+            self.assertEqual(reply.status, 409)
+            conn.close()
+
+            front.stop(key)
+            conn.request('POST', '/admin/shutdown', '{}',
+                         {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            reply = conn.getresponse()
+            body = json.loads(reply.read())
+            self.assertEqual(reply.status, 200)
+            self.assertEqual(body, {'shutdown': True})
+            with self.assertRaises(frontend.Refused) as caught:
+                front.acquire()
+            self.assertEqual(caught.exception.status, 503)
+        finally:
+            conn.close()
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()

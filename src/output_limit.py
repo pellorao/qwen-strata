@@ -210,17 +210,37 @@ class Stream:
         self.held, self.limited, self.cut, self.usage, self.pending_item = [], False, None, None, None
 
 
-def relay(body, reply, write, open_upstream, log, own_limit=False):
+class _LeaseCheckFailed(BaseException):
+    """Stop relay immediately when the lease or model check fails, bypassing fallback flushing."""
+
+    def __init__(self, error):
+        super().__init__(error)
+        self.error = error
+
+
+def relay(body, reply, write, open_upstream, log, own_limit=False, check=None):
     """Stream `reply` to `write`, retrying inside when it ends at the output limit (see the module doc).
     `open_upstream(body)` returns (connection, reply) for a retry; `log(text)` notes every limit hit; `own_limit`
-    says the frontend, not the caller, set the request's max_output_tokens."""
+    says the frontend, not the caller, set the request's max_output_tokens; `check()` aborts when the lease or
+    running model is gone."""
     stream, connection, started = Stream(body, own_limit), None, time.monotonic()
+
+    def verify_lease():
+        if check is None:
+            return
+        try:
+            check()
+        except Exception as error:
+            raise _LeaseCheckFailed(error) from None
+
     try:
         while True:
             for frame in frames(reply):
+                verify_lease()
                 out = stream.feed(frame)
                 if out:
                     write(out)
+            verify_lease()
             if not stream.limited:
                 write(stream.flush())
                 return
@@ -238,9 +258,12 @@ def relay(body, reply, write, open_upstream, log, own_limit=False):
                 retry_body = stream.retry_body()
                 if connection is not None:
                     connection.close()
+                verify_lease()
                 connection, reply = open_upstream(retry_body)
                 if reply.status != 200:
                     raise RuntimeError(f'HTTP {reply.status}')
+            except _LeaseCheckFailed:
+                raise
             except Exception as error:
                 log(f'output limit: {PATH} retry could not start ({type(error).__name__}: {error}); '
                     'the cut-off answer is returned')
@@ -248,6 +271,8 @@ def relay(body, reply, write, open_upstream, log, own_limit=False):
                 return
             stream.next_attempt()
             started = time.monotonic()
+    except _LeaseCheckFailed as failure:
+        raise failure.error
     except OSError:
         raise                         # the caller or the engine left: the frontend closes the connection
     except Exception as error:

@@ -1,4 +1,5 @@
 """Resident frontend, listening only on the WSL virtual adapter: one exclusive lease, model lifecycle and native Strata passthrough."""
+from enum import Enum
 import hashlib
 import hmac
 import http.client
@@ -132,13 +133,79 @@ def apply_reasoning_defaults(body, path, defaults):
     return body
 
 
+class LeaseState(Enum):
+    """Explicit lifecycle states of the exclusive lease and resident model."""
+
+    FREE_STOPPED = 'free_stopped'
+    FREE_RUNNING = 'free_running'
+    HELD_STOPPED = 'held_stopped'
+    HELD_RUNNING = 'held_running'
+    SHUTTING_DOWN = 'shutting_down'
+
+
+class LeaseEvent(Enum):
+    """Events handled by the Frontend state machine."""
+
+    ACQUIRE = 'acquire'
+    RELEASE = 'release'
+    START = 'start'
+    START_REUSE = 'start_reuse'
+    STOP = 'stop'
+    STATUS = 'status'
+    REQUIRE = 'require'
+    PASSTHROUGH = 'passthrough'
+    IDLE_TIMEOUT = 'idle_timeout'
+    SHUTDOWN = 'shutdown'
+
+
+TRANSITIONS = {
+    (LeaseState.FREE_STOPPED, LeaseEvent.ACQUIRE): LeaseState.HELD_STOPPED,
+    (LeaseState.FREE_RUNNING, LeaseEvent.ACQUIRE): LeaseState.HELD_RUNNING,
+    (LeaseState.HELD_STOPPED, LeaseEvent.RELEASE): LeaseState.FREE_STOPPED,
+    (LeaseState.HELD_RUNNING, LeaseEvent.RELEASE): LeaseState.FREE_RUNNING,
+    (LeaseState.HELD_STOPPED, LeaseEvent.START): LeaseState.HELD_RUNNING,
+    (LeaseState.HELD_RUNNING, LeaseEvent.START_REUSE): LeaseState.HELD_RUNNING,
+    (LeaseState.HELD_STOPPED, LeaseEvent.STOP): LeaseState.HELD_STOPPED,
+    (LeaseState.HELD_RUNNING, LeaseEvent.STOP): LeaseState.HELD_STOPPED,
+    (LeaseState.HELD_STOPPED, LeaseEvent.STATUS): LeaseState.HELD_STOPPED,
+    (LeaseState.HELD_RUNNING, LeaseEvent.STATUS): LeaseState.HELD_RUNNING,
+    (LeaseState.HELD_STOPPED, LeaseEvent.REQUIRE): LeaseState.HELD_STOPPED,
+    (LeaseState.HELD_RUNNING, LeaseEvent.REQUIRE): LeaseState.HELD_RUNNING,
+    (LeaseState.HELD_RUNNING, LeaseEvent.PASSTHROUGH): LeaseState.HELD_RUNNING,
+    (LeaseState.FREE_RUNNING, LeaseEvent.IDLE_TIMEOUT): LeaseState.FREE_STOPPED,
+    (LeaseState.HELD_STOPPED, LeaseEvent.SHUTDOWN): LeaseState.SHUTTING_DOWN,
+}
+
+_KEY_EVENTS = frozenset({
+    LeaseEvent.RELEASE,
+    LeaseEvent.START,
+    LeaseEvent.START_REUSE,
+    LeaseEvent.STOP,
+    LeaseEvent.STATUS,
+    LeaseEvent.REQUIRE,
+    LeaseEvent.PASSTHROUGH,
+    LeaseEvent.SHUTDOWN,
+})
+_KEEP = object()
+
+
 class Frontend:
+    key_sha256 = None
+    loaded_model = None
+    idle_since = None
+    _shutting_down = False
+    _state = None
+    _snapshot = None
+
     def __init__(self, model_port):
         self.model = ModelProcess(model_port)
         self.lock = threading.Lock()
         self.key_sha256 = None
         self.loaded_model = None
         self.idle_since = None  # monotonic time the last lease was returned with the model still loaded
+        self._shutting_down = False
+        self._state = LeaseState.FREE_STOPPED
+        self._snapshot = (LeaseState.FREE_STOPPED, None)
         self.networks, self.networks_at = [], 0.0
         self.search_results = hosted_search.Results()  # outlive leases: a resumed conversation replays them
         self.new_search_session()
@@ -150,37 +217,123 @@ class Frontend:
     def allowed(self, client):
         if time.monotonic() - self.networks_at > 60:
             self.networks, self.networks_at = local_networks(), time.monotonic()
+        networks = self.networks
         address = ipaddress.ip_address(client)
-        return any(address in network for network in self.networks)
+        return any(address in network for network in networks)
 
-    def require(self, key):
+    def _derive_state(self):
+        if self._shutting_down:
+            return LeaseState.SHUTTING_DOWN
+        if self.key_sha256 is not None:
+            return LeaseState.HELD_RUNNING if self.loaded_model is not None else LeaseState.HELD_STOPPED
+        return LeaseState.FREE_RUNNING if self.loaded_model is not None else LeaseState.FREE_STOPPED
+
+    def _assert_state_invariant_locked(self, state):
+        if state is LeaseState.FREE_STOPPED:
+            valid = (not self._shutting_down and self.key_sha256 is None
+                     and self.loaded_model is None and self.idle_since is None)
+        elif state is LeaseState.FREE_RUNNING:
+            valid = (not self._shutting_down and self.key_sha256 is None
+                     and self.loaded_model is not None and self.idle_since is not None)
+        elif state is LeaseState.HELD_STOPPED:
+            valid = (not self._shutting_down and self.key_sha256 is not None
+                     and self.loaded_model is None and self.idle_since is None)
+        elif state is LeaseState.HELD_RUNNING:
+            valid = (not self._shutting_down and self.key_sha256 is not None
+                     and self.loaded_model is not None and self.idle_since is None)
+        elif state is LeaseState.SHUTTING_DOWN:
+            valid = self._shutting_down and self.loaded_model is None and self.idle_since is None
+        else:
+            valid = False
+        if not valid:
+            raise RuntimeError(f'Frontend state invariant violated for {state.value}.')
+
+    def _sync_state_locked(self):
+        if self._state is None:
+            self._state = self._derive_state()
+            self._snapshot = (self._state, self.loaded_model)
+        self._assert_state_invariant_locked(self._state)
+        return self._state
+
+    def _verify_key_locked(self, key):
         if not key or self.key_sha256 is None or not hmac.compare_digest(
                 hashlib.sha256(key.encode()).hexdigest(), self.key_sha256):
             raise Refused(403, 'A valid lease key is required.')
 
+    def _transition_locked(self, event, *, key=None, key_sha256=_KEEP, loaded_model=_KEEP,
+                           idle_since=_KEEP, shutting_down=_KEEP, commit=True):
+        state = self._sync_state_locked()
+        if state is LeaseState.SHUTTING_DOWN:
+            raise Refused(503, 'Frontend is shutting down.')
+        if event in _KEY_EVENTS:
+            self._verify_key_locked(key)
+        next_state = TRANSITIONS.get((state, event))
+        if next_state is None:
+            if event is LeaseEvent.ACQUIRE:
+                raise Refused(409, 'The model is leased by another caller.')
+            if event is LeaseEvent.PASSTHROUGH:
+                raise Refused(503, 'No model is running. Start one through /model/start.')
+            if event is LeaseEvent.SHUTDOWN:
+                raise Refused(409, 'Stop the model before shutting the frontend down.')
+            raise Refused(409, f'Cannot {event.value} in state {state.value}.')
+        if not commit:
+            return next_state
+        if key_sha256 is not _KEEP:
+            self.key_sha256 = key_sha256
+        if loaded_model is not _KEEP:
+            self.loaded_model = loaded_model
+        if idle_since is not _KEEP:
+            self.idle_since = idle_since
+        if shutting_down is not _KEEP:
+            self._shutting_down = shutting_down
+        self._state = next_state
+        self._assert_state_invariant_locked(next_state)
+        self._snapshot = (next_state, self.loaded_model)
+        return next_state
+
+    def require(self, key):
+        with self.lock:
+            self._transition_locked(LeaseEvent.REQUIRE, key=key)
+
+    def _startup_instructions_locked(self, loaded_model):
+        if not loaded_model:
+            return None
+        loaded = (self.model.status().get('native_health') or {}).get('startup_instructions') or {}
+        return {k: loaded[k] for k in ('enabled', 'sha256', 'source_sha256', 'loop_prevention_enabled')
+                if k in loaded}
+
     def health(self):
         # The loaded model's startup-prompt hashes (never the text), so a caller that let
         # another client start the model can still bind the prompt it ran with.
-        startup = None
-        if self.loaded_model:
-            loaded = (self.model.status().get('native_health') or {}).get('startup_instructions') or {}
-            startup = {k: loaded[k] for k in ('enabled', 'sha256', 'source_sha256', 'loop_prevention_enabled')
-                       if k in loaded}
-        return {'service': 'qwen-strata-frontend', 'lease': 'held' if self.key_sha256 else 'free',
-                'model': self.loaded_model, 'startup_instructions': startup}
+        if self.lock.acquire(blocking=False):
+            try:
+                state = self._sync_state_locked()
+                loaded = self.loaded_model
+                startup = self._startup_instructions_locked(loaded)
+            finally:
+                self.lock.release()
+        else:
+            snapshot = self._snapshot
+            if snapshot is not None:
+                state, loaded = snapshot
+            else:
+                state, loaded = self._derive_state(), self.loaded_model
+            startup = None
+        lease = 'held' if state in (LeaseState.HELD_STOPPED, LeaseState.HELD_RUNNING, LeaseState.SHUTTING_DOWN) else 'free'
+        return {'service': 'qwen-strata-frontend', 'lease': lease,
+                'model': loaded, 'startup_instructions': startup}
 
     def acquire(self):
         # Never wait behind a holder, who may keep the lock for a whole model load.
-        if self.key_sha256 or not self.lock.acquire(blocking=False):
+        if not self.lock.acquire(blocking=False):
             raise Refused(409, 'The model is leased by another caller.')
         try:
-            if self.key_sha256:
-                raise Refused(409, 'The model is leased by another caller.')
-            if self.loaded_model is None and not self.model.stopped():
+            next_state = self._transition_locked(LeaseEvent.ACQUIRE, commit=False)
+            if next_state is LeaseState.HELD_STOPPED and not self.model.stopped():
                 self.model.stop()  # a failed start, not a model kept from the previous lease
-            self.idle_since = None
             key = secrets.token_urlsafe(32)
-            self.key_sha256 = hashlib.sha256(key.encode()).hexdigest()
+            key_sha256 = hashlib.sha256(key.encode()).hexdigest()
+            self._transition_locked(LeaseEvent.ACQUIRE, key_sha256=key_sha256, idle_since=None)
             self.new_search_session()
             return {'key': key, 'lease': 'held'}
         finally:
@@ -188,56 +341,98 @@ class Frontend:
 
     def release(self, key):
         with self.lock:
-            self.require(key)
-            self.key_sha256 = None
+            state = self._sync_state_locked()
+            idle = time.monotonic() if state is LeaseState.HELD_RUNNING else None
+            self._transition_locked(LeaseEvent.RELEASE, key=key, key_sha256=None, idle_since=idle)
             self.new_search_session()
-            if self.loaded_model:
-                self.idle_since = time.monotonic()
             return {'lease': 'free', 'model': self.loaded_model}
 
     def start(self, key, options, maintenance=False):
         with self.lock:
-            self.require(key)
+            state = self._transition_locked(LeaseEvent.REQUIRE, key=key)
             if not maintenance and (not isinstance(options, dict) or set(options) - PUBLIC_START_OPTIONS):
                 raise ValueError('Callers choose only the model and a published context_window; '
                                  'engine and request settings are the installation defaults.')
             if not self.model.stopped():
-                if self.loaded_model and self.model.matches(options):
+                if state is LeaseState.HELD_RUNNING and self.model.matches(options):
+                    self._transition_locked(LeaseEvent.START_REUSE, key=key)
                     return dict(self.model.status(), reused=True)
-                self.loaded_model = None
+                self._transition_locked(LeaseEvent.STOP, key=key, loaded_model=None, idle_since=None)
                 self.model.stop()
+            elif state is LeaseState.HELD_RUNNING:
+                self._transition_locked(LeaseEvent.STOP, key=key, loaded_model=None, idle_since=None)
             status = self.model.start(options)
-            self.loaded_model = status['model']
+            model_name = status.get('model')
+            if not model_name:
+                raise RuntimeError('Started model reported no model name.')
+            self._transition_locked(LeaseEvent.START, key=key, loaded_model=model_name, idle_since=None)
             return dict(status, reused=False)
 
     def stop(self, key):
         with self.lock:
-            self.require(key)
-            self.loaded_model = None
+            self._transition_locked(LeaseEvent.STOP, key=key, loaded_model=None, idle_since=None)
             return self.model.stop()
 
     def status(self, key):
-        self.require(key)
-        return self.model.status()
+        with self.lock:
+            self._transition_locked(LeaseEvent.STATUS, key=key)
+            return self.model.status()
+
+    def begin_passthrough(self, key):
+        with self.lock:
+            self._transition_locked(LeaseEvent.PASSTHROUGH, key=key)
+            native_key, loaded = self.model.native_key, self.loaded_model
+            if not native_key or not loaded:
+                raise Refused(503, 'No model is running. Start one through /model/start.')
+            return {
+                'native_key': native_key,
+                'loaded_model': loaded,
+                'reasoning_defaults': dict(self.model.reasoning_defaults),
+                'port': self.model.port,
+                'search_results': self.search_results,
+                'search': self.search,
+            }
+
+    def require_running(self, key, native_key):
+        with self.lock:
+            self._transition_locked(LeaseEvent.PASSTHROUGH, key=key)
+            if not self.model.native_key or not self.loaded_model:
+                raise Refused(503, 'No model is running. Start one through /model/start.')
+            if self.model.native_key != native_key:
+                raise Refused(503, 'Model restarted; repeat the request.')
+
+    def shutdown(self, key):
+        with self.lock:
+            self._transition_locked(LeaseEvent.SHUTDOWN, key=key, commit=False)
+            if not self.model.stopped():
+                raise Refused(409, 'Stop the model before shutting the frontend down.')
+            self._transition_locked(LeaseEvent.SHUTDOWN, key=key, shutting_down=True,
+                                    loaded_model=None, idle_since=None)
+            return {'shutdown': True}
 
     def stop_if_idle(self, minutes=IDLE_STOP_MINUTES):
         """Stop a model nobody has leased for `minutes`; never waits behind a holder."""
         if not minutes or not self.lock.acquire(blocking=False):
             return False
         try:
-            if (self.key_sha256 or self.idle_since is None
+            state = self._sync_state_locked()
+            if (state is not LeaseState.FREE_RUNNING or self.idle_since is None
                     or time.monotonic() - self.idle_since < minutes * 60):
                 return False
-            self.loaded_model = self.idle_since = None
+            self._transition_locked(LeaseEvent.IDLE_TIMEOUT, loaded_model=None, idle_since=None)
             self.model.stop()
             log(f'model stopped after {minutes} idle minutes without a lease')
             return True
         finally:
             self.lock.release()
 
-    def watch_idle(self):
-        while True:
-            time.sleep(IDLE_CHECK_SECONDS)
+    def watch_idle(self, stop_event=None):
+        while not (stop_event and stop_event.is_set()):
+            if stop_event is not None:
+                if stop_event.wait(IDLE_CHECK_SECONDS):
+                    break
+            else:
+                time.sleep(IDLE_CHECK_SECONDS)
             try:
                 self.stop_if_idle()
             except Exception as error:  # keep watching; the next lease or check retries the stop
@@ -255,6 +450,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(raw)))
+        if status >= 400:
+            self.send_header('Connection', 'close')
+            self.close_connection = True
         self.end_headers()
         self.wfile.write(raw)
 
@@ -303,19 +501,16 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_any
 
     def shutdown(self, key):
-        frontend = self.server.frontend
-        frontend.require(key)
-        if not frontend.model.stopped():
-            raise Refused(409, 'Stop the model before shutting the frontend down.')
+        result = self.server.frontend.shutdown(key)
         threading.Thread(target=self.server.shutdown, daemon=True).start()
-        return {'shutdown': True}
+        return result
 
     def passthrough(self, target):
         frontend = self.server.frontend
-        frontend.require(self.key())
-        native_key, loaded = frontend.model.native_key, frontend.loaded_model
-        if not native_key or not loaded:
-            raise Refused(503, 'No model is running. Start one through /model/start.')
+        key = self.key()
+        session = frontend.begin_passthrough(key)
+        native_key, loaded = session['native_key'], session['loaded_model']
+        defaults = session['reasoning_defaults']
         raw = self.body() if self.command == 'POST' else None
         path = target.split('?', 1)[0]
         guarded = None  # a streamed answer that is retried inside when it ends at the output limit
@@ -327,9 +522,9 @@ class Handler(BaseHTTPRequestHandler):
             body['model'] = loaded
             if path in ('/v1/chat/completions', '/v1/responses'):
                 own_limit = path == '/v1/responses' and body.get('max_output_tokens') is None
-                apply_reasoning_defaults(body, path, frontend.model.reasoning_defaults)
+                apply_reasoning_defaults(body, path, defaults)
             elif path == '/v1/messages':
-                apply_messages_budget(body, frontend.model.reasoning_defaults)
+                apply_messages_budget(body, defaults)
             if path != '/v1/messages/count_tokens':
                 try:
                     if loop_reminder.apply(path, body, self.headers):
@@ -342,20 +537,26 @@ class Handler(BaseHTTPRequestHandler):
                 except hosted_search.Refusal as error:
                     raise Refused(400, str(error)) from None
                 if hosted:
-                    return self.hosted(body, native_key)
+                    return self.hosted(body, session, key)
                 # Requests without the tool (e.g. Codex compaction) still replay earlier searches.
-                body['input'] = hosted_search.native_input(body.get('input'), frontend.search_results)
+                body['input'] = hosted_search.native_input(body.get('input'), session['search_results'])
             raw = json.dumps(body, ensure_ascii=False).encode()
             if output_limit.wanted(path, body):
                 guarded = body
         headers = {k: v for k, v in self.headers.items()
                    if k.lower() in ('content-type', 'accept', 'anthropic-version', 'anthropic-beta')}
         headers['Authorization'] = 'Bearer ' + native_key
-        upstream = http.client.HTTPConnection('127.0.0.1', frontend.model.port, timeout=UPSTREAM_TIMEOUT)
+
+        def check_lease():
+            frontend.require_running(key, native_key)
+
+        check_lease()
+        upstream = http.client.HTTPConnection('127.0.0.1', session['port'], timeout=UPSTREAM_TIMEOUT)
         sent = False
         try:
             upstream.request(self.command, target, raw, headers)
             reply = upstream.getresponse()
+            check_lease()
             sent = True
             self.send_response(reply.status)
             for name in ('Content-Type', 'Cache-Control'):
@@ -367,11 +568,17 @@ class Handler(BaseHTTPRequestHandler):
             if guarded is not None and reply.status == 200 and 'text/event-stream' in (
                     reply.getheader('Content-Type') or ''):
                 output_limit.relay(guarded, reply, self.stream_out,
-                                   lambda retry: self.open_native(target, retry, headers), log, own_limit)
+                                   lambda retry: self.open_native(target, retry, headers, session['port']),
+                                   log, own_limit, check=check_lease)
                 return
             while chunk := reply.read1(65536):
+                check_lease()
                 self.wfile.write(chunk)
                 self.wfile.flush()
+        except Refused:
+            if not sent:
+                raise
+            self.close_connection = True  # lease revoked or model stopped mid-stream; closing lets Strata cancel
         except OSError:
             if not sent:
                 raise
@@ -383,9 +590,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
         self.wfile.flush()
 
-    def open_native(self, target, body, headers):
+    def open_native(self, target, body, headers, port=None):
         """A further request to the engine within this caller's stream (output-limit retry)."""
-        connection = http.client.HTTPConnection('127.0.0.1', self.server.frontend.model.port, timeout=UPSTREAM_TIMEOUT)
+        if port is None:
+            port = self.server.frontend.model.port
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=UPSTREAM_TIMEOUT)
         try:
             connection.request('POST', target, json.dumps(body, ensure_ascii=False).encode(), headers)
             return connection, connection.getresponse()
@@ -393,19 +602,24 @@ class Handler(BaseHTTPRequestHandler):
             connection.close()
             raise
 
-    def hosted(self, body, native_key):
+    def hosted(self, body, session, key):
         """Serve a Responses stream that uses hosted web_search; see hosted_search."""
-        frontend, key = self.server.frontend, self.key()
+        frontend = self.server.frontend
+        native_key, port = session['native_key'], session['port']
         started = False
+
+        def check_lease():
+            frontend.require_running(key, native_key)
 
         def upstream(request):
             nonlocal started
-            connection = http.client.HTTPConnection('127.0.0.1', frontend.model.port, timeout=UPSTREAM_TIMEOUT)
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=UPSTREAM_TIMEOUT)
             try:
                 connection.request('POST', '/v1/responses', json.dumps(request, ensure_ascii=False).encode(),
                                    {'Content-Type': 'application/json', 'Accept': 'text/event-stream',
                                     'Authorization': 'Bearer ' + native_key})
                 reply = connection.getresponse()
+                check_lease()
                 if reply.status != 200:
                     detail = reply.read(65536).decode('utf-8', 'replace')
                     if not started:
@@ -438,8 +652,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         try:
-            hosted_search.run(body, frontend.search_results, frontend.search, upstream, write,
-                              lambda: frontend.require(key))
+            hosted_search.run(body, session['search_results'], session['search'], upstream, write, check_lease)
         except Refused:
             if started:
                 self.close_connection = True
