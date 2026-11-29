@@ -235,6 +235,29 @@ class RetryLimitTests(unittest.TestCase):
         self.assertIn('no retries left', logged[-1])
         self.assertIn('attempt 2 reached max_output_tokens 16384 ', logged[-1])   # the retry's own limit
 
+    def test_lease_check_aborts_before_flushing_or_retrying(self):
+        written, asked, logged = [], [], []
+        calls = 0
+
+        class Revoked(Exception):
+            pass
+
+        def check():
+            nonlocal calls
+            calls += 1
+            if calls >= 3:
+                raise Revoked('revoked')
+
+        def open_upstream(retry):
+            asked.append(retry)
+            raise AssertionError('retry should not open after lease check fails')
+
+        with self.assertRaises(Revoked):
+            output_limit.relay(self.BUDGETED, Reply(fixture('responses-limit-function')),
+                               written.append, open_upstream, logged.append, own_limit=True, check=check)
+        self.assertEqual(asked, [])
+        self.assertFalse(any('relay failed' in entry for entry in logged))
+
 
 if __name__ == '__main__':
     unittest.main()
