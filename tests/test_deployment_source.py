@@ -262,8 +262,8 @@ REAL_ROOT = Path(__file__).resolve().parents[1]
 RENDERED_MANUAL_SHA256 = {
     'README.md': 'fd6543d7487d1454834d714bd723116bbe8efbb954eeb922d1a268bfaad554c0',
     'README.zh-CN.md': '4db3e656ef4516a74a3ec912c4315c8cd55fd8f0d6e271d56e4e99644aa77194',
-    'docs/manuals/caller-manual.md': 'db7b4714170dae2571e834eee95a44e01a0dd4b6ae2e3fbe687dd7ecb374f5b6',
-    'docs/manuals/caller-manual.zh-CN.md': '7ca6c6cca3200de97630ee892d7348ede57ef25d7f61f56df7bcbd700c52d306',
+    'docs/manuals/caller-manual.md': 'e606e0d412c1930a814e40dfc10af0f121d98e19faba836f06489f5a1cf614cb',
+    'docs/manuals/caller-manual.zh-CN.md': '22f51bf6e83290903687681ba33f9d35749cb08cb1e8b61d08681f689ff8449f',
 }
 CJK = re.compile('[\u4e00-\u9fff]')
 
