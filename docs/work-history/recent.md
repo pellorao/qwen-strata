@@ -13,6 +13,13 @@
 - 完成方案 A 150K 轻量复验（`n=3`）：`KV streaming: 20480` 未降格、`expert_slots=5098`、引擎解码 `151.43 tok/s`（快于 `v0.2.19` `resident-experts` +8.2% / `tuned-150k` +2.6%）、加载 `28.84 s`（-47.3%）、零 NaN；完成 ARW Spec Readiness 门控（`n=3` 全部 `succeeded/valid`，ARW 均时 `359.1 s` 缩减 16.7%，暂定区间 `[-0.248, 0.550]`，事后 `lease == "free"`）；见[复验报告](../../reports/v0.2.22/verify-150k-sr.md)。
 - 迁移至 RTX 4070 Ti SUPER 16 GB 并完成逐维调参（`tune-4070tis`），采纳方案 A（`resident-experts=true`、`pool-affinity="auto"`、`pool-workers=0`、`adapt-async=1`，移除 `STRATA_ADAPT_LAG`）；见[调参报告](../../reports/v0.2.19/tune-4070tis/summary.md)。
 
+## 2026-11-23 及更早升级归档
+
+- 2026-11-23 升级到 Strata v0.2.19 源码加引擎 0.1.65（上游在同架构显卡上测得解码快 13% 到 20%），短检查通过，见[升级报告](../../reports/v0.2.19/upgrade.md)；同次把已部署安装换成单安装的新代码。
+- 2026-11-20 升级到 Strata v0.2.16 源码加引擎 0.1.62（自研引擎），短检查通过，见[升级报告](../../reports/v0.2.16/upgrade.md)；前一版 v0.2.15（引擎 0.1.60）用于回退。
+- 2026-11-18 升级到 Strata v0.2.15 源码加引擎 0.1.60，短检查通过，见[升级报告](../../reports/v0.2.15/upgrade.md)；前一版 v0.2.12（引擎 0.1.58）已于 11-20 删除本地文件。
+- 2026-11-08 升级到 Strata v0.2.12（Control 与 Qwen 引擎 0.1.58），短调用链检查通过，见[升级报告](../../reports/v0.2.12/upgrade.md)；前一版 v0.2.11（引擎 0.1.57）用于回退（`strata components rollback`，或 `upgrade_release --rollback`）。11-06 升级到 v0.2.11 的记录见[该报告](../../reports/v0.2.11/upgrade.md)。
+
 ## 2026-11-03
 
 - 量化模板加 `"drafting": "mtp"`，把草稿器钉死为 MTP（用户决定）；`tools.ops.deploy` 部署到本机，21 个文件回读 SHA 通过，加载 IQ3_XXS 核对启动日志无 Auto 换草稿器提示且引擎日志为 MTP，`/model/stop` 后租约空闲；新增 `tests/test_deploy.py` 模板检查。
