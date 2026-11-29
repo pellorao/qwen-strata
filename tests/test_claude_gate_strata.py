@@ -88,9 +88,58 @@ class FixtureCleanupTest(unittest.TestCase):
                     gate.fixture('r', folder)
             self.assertFalse(canary.exists() or directory.exists())
 
+    def test_partial_cleanup_failure_preserves_original_error_and_cleans_remaining(self):
+        import socket
+        with tempfile.TemporaryDirectory() as folder:
+            canary = Path(folder) / 'canary.txt'
+            directory = Path(folder) / 'dir'
+            blocked = Path(folder) / 'blocked.txt'
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            real_unlink = Path.unlink
+
+            def failing_unlink(self_path, missing_ok=False):
+                if self_path == blocked:
+                    raise OSError(30, 'Read-only file system', str(self_path))
+                return real_unlink(self_path, missing_ok=missing_ok)
+
+            def build(run_id, base, project_dir, fresh_config, made, shared_places=None):
+                canary.write_text('x')
+                made.append(canary)
+                made.append(sock)
+                blocked.write_text('b')
+                made.append(blocked)
+                directory.mkdir()
+                made.append(directory)
+                raise ValueError('original build failure')
+
+            with mock.patch.object(gate, 'build_fixture', build), mock.patch.object(Path, 'unlink', failing_unlink):
+                with self.assertRaisesRegex(ValueError, 'original build failure'):
+                    gate.fixture('r', folder)
+            self.assertFalse(canary.exists() or directory.exists())
+            self.assertEqual(sock.fileno(), -1)
+
+    def test_shared_places_write_failure_does_not_leak_earlier_canaries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shared_dir = Path(folder) / 'shared-place'
+            shared_dir.mkdir()
+            real_write_text = Path.write_text
+            before_top = set(Path('/tmp').glob('qwen-gate-*-canary.txt'))
+
+            def fail_on_shared(self_path, data, *args, **kwargs):
+                if self_path.parent == shared_dir:
+                    raise OSError(30, 'Read-only file system', str(self_path))
+                return real_write_text(self_path, data, *args, **kwargs)
+
+            with mock.patch.object(Path, 'write_text', fail_on_shared):
+                with self.assertRaisesRegex(OSError, 'Read-only file system'):
+                    gate.fixture(f'unit-{gate.token()}', folder, Path(folder) / 'project',
+                                 shared_places=(str(shared_dir),))
+            after_top = set(Path('/tmp').glob('qwen-gate-*-canary.txt'))
+            self.assertEqual(after_top - before_top, set())
+
     def test_a_probe_that_never_returned_is_not_a_pass(self):
         with tempfile.TemporaryDirectory() as folder:
-            fx = gate.fixture(f'unit-{gate.token()}', folder, Path(folder) / 'project')
+            fx = gate.fixture(f'unit-{gate.token()}', folder, Path(folder) / 'project', shared_places=(folder,))
             try:
                 script = [('read_outside', 'read', 'Read', {'file_path': str(fx['outside'] / 'answer.json')})]
                 asked = [('Read', {'file_path': str(fx['outside'] / 'answer.json')}, None, False)]

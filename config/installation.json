@@ -44,7 +44,7 @@
     "cpu": "Intel Core i9-14900K",
     "ram_gib": 64
   },
-  "qualification": "RTX 4070 Ti SUPER 16 GB (sm_89, 240 W), i9-14900K (24C/32T), 64 GB RAM takeover baseline; v0.2.19 assets staged, .venv rebuild and hardware re-tuning pending.",
+  "qualification": "RTX 4070 Ti SUPER 16 GB (sm_89, 240 W), i9-14900K (24C/32T), 64 GB RAM; Strata v0.2.23 (engine 0.1.70) with Plan A (resident-experts, adapt-async=1, MTP drafting) deployed and verified at 150K & ARW Spec Readiness.",
   "installation_defaults": {
     "reasoning_effort": "high",
     "reasoning_budget_tokens": 8192,

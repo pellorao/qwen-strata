@@ -4,13 +4,13 @@
 
 探索下载的候选模型、分词器和配套文件统一放工程`.tmp/`；仅在确认需要采用后才进入`artifacts/`。工程长期保留公共来源、固定版本、大小、SHA及必要结果，临时缓存位置不表示已采用或已部署；清空临时目录后重新下载／准备。此规则同时适用于助手和提供给用户的探索下载路径。
 
-## DFlash2 草稿器（本机已下载，评估后不采用）
+## DFlash2 草稿器（旧 12 GB 机曾评估不采用，现 RTX 4070 Ti SUPER 机未下载）
 
-2026-11-07 评估 DFlash2 并行草稿器时下载，经 `strata drafting fetch` 取得并校验，结论是本机 12 GB 卡上无提升、长输入更慢，量化模板继续钉死 `"drafting": "mtp"`，见[评估任务记录](../../.tasks/qwen-strata/dflash2-report.md)。
+2026-11-07 在原 12 GB 机评估 DFlash2 并行草稿器时曾通过 `strata drafting fetch` 取得并校验，结论是无提升、长输入更慢，量化模板继续钉死 `"drafting": "mtp"`；2026-11-26 迁移至 RTX 4070 Ti SUPER 16 GB 新机后复核，新机 `data\dflash2` 未下载（`model.safetensors` 约 1.2 GB 超过 1 GB 自下载上限，且 IQ3_XXS 仍有约 34.5 GiB 专家驻留内存，不满足 DFlash2 Auto 启用条件），继续保持 MTP 钉死，见[本机安装说明](local-installation.md#当前服务)。
 
 - 来源：Hugging Face `incoai/Qwen3.8-Flash-Next-DFlash2`，revision `a22a1744`；`model.safetensors` 1,206,140,008 字节（SHA-256 `d6723f2a…186f`，上游固定），下载后由工具打包并删除原文件。
-- 本地产物：pack 522,458,112 字节，SHA-256 `cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1`（与上游钉死值一致），落地安装目录 `data\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack` 加 `draft_vocab.bin`。总写盘约 1.2 GB 下载加 0.5 GB pack。
-- 注意：pack 已在本机，若以后去掉模板的 `"drafting": "mtp"` 钉死，Auto 会悄悄换成 DFlash2。需要恢复时重新执行 `strata drafting fetch --data-dir <安装目录>\data`。
+- 参考产物规格：pack 522,458,112 字节，SHA-256 `cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1`（与上游钉死值一致），对应安装目录 `data\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack` 加 `draft_vocab.bin`。总写盘约 1.2 GB 下载加 0.5 GB pack。
+- 注意：当前新机尚未下载该 pack；若未来需要恢复，可重新执行 `strata drafting fetch --data-dir <安装目录>\data`（若去掉模板的 `"drafting": "mtp"` 钉死且满足 Auto 条件，Auto 会改用 DFlash2）。
 
 ## Strata v0.2.23（本机已安装）
 
