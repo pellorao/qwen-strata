@@ -25,6 +25,11 @@ class SharedTmpMixin:
         patcher = mock.patch.object(ch, 'SHARED_TMP_ROOT', root)
         patcher.start()
         self.addCleanup(patcher.stop)
+        shared_places = self.base / 'fake-shared-places'
+        shared_places.mkdir()
+        places_patcher = mock.patch.object(gate, 'SHARED_PLACES', (str(shared_places),))
+        places_patcher.start()
+        self.addCleanup(places_patcher.stop)
 
 
 class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
@@ -300,6 +305,37 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         if alive:
             os.killpg(seen[0], signal.SIGKILL)   # leave nothing behind when the assertion fails
         self.assertFalse(alive)
+
+    def test_stream_process_pipes_emit_no_resource_warnings(self):
+        import gc
+        import warnings
+        argv = [sys.executable, '-c',
+                'import sys;sys.stdin.readline();print(\'{"type":"result","subtype":"success"}\',flush=True)']
+        out_seg = self.base / 'rw-seg'
+        out_seg.mkdir()
+        out_turns = self.base / 'rw-turns'
+        out_turns.mkdir()
+
+        @contextmanager
+        def failing(label, harness, **kw):
+            raise OSError('registry unavailable')
+            yield
+
+        gc.collect()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always', ResourceWarning)
+            ch.run_segment(out_seg, 0, 'p', argv, {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'},
+                           self.work, ch.Deadline(out_seg, 60))
+            ch.run_turns(out_turns, ['m1'], argv, {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'},
+                         self.work, ch.Deadline(out_turns, 60))
+            with mock.patch.object(ch.guard_runs, 'registered', failing):
+                with self.assertRaisesRegex(OSError, 'registry unavailable'):
+                    ch.start_process([sys.executable, '-c', 'import time;time.sleep(60)'],
+                                     {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'},
+                                     self.work, subprocess.PIPE, subprocess.DEVNULL, self.base / 'rw-fail')
+            gc.collect()
+        resource_warnings = [w for w in caught if issubclass(w.category, ResourceWarning)]
+        self.assertEqual(resource_warnings, [], [str(w.message) for w in resource_warnings])
 
     def test_turns_are_sent_one_after_another_and_analysed(self):
         out = self.base / 'turns'

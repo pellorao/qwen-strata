@@ -346,7 +346,8 @@ def start_process(argv, env, work, stdin, stderr, out):
             model=flag('--model'), effort=flag('--effort'), source='' if local else 'claude-sub', pid=process.pid))
     except BaseException:
         os.killpg(process.pid, signal.SIGKILL)   # the process leads its own session and group (start_new_session)
-        process.wait()
+        with process:
+            pass
         raise
     return process, registration
 
@@ -359,7 +360,7 @@ def run_turns(out, messages, argv, env, work, deadline, clock=time.time):
         begun = clock()
         deadline.begin(begun)
         process, registered = start_process(argv, env, work, subprocess.PIPE, stderr, out)
-        with registered:
+        with registered, process:
             code, timed_out, turns = drive_turns(process, stdout, stream.name, messages, deadline, clock)
         ended = clock()
     return {'exit': code, 'hard_interrupt': timed_out, 'started_at': begun, 'ended_at': ended,
@@ -451,7 +452,7 @@ def run_segment(out, k, message, argv, env, work, deadline, on_start=None, clock
         begun = clock()
         deadline.begin(begun)
         process, registered = start_process(argv, env, work, subprocess.PIPE, stderr, out)
-        with registered:
+        with registered, process:
             if on_start:
                 message = on_start(process, message)
             (out / f'prompt-sent{suffix}.md').write_text(message)
