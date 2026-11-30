@@ -189,12 +189,21 @@ _KEY_EVENTS = frozenset({
 _KEEP = object()
 
 
+def _extract_startup_instructions(status):
+    loaded = ((status or {}).get('native_health') or {}).get('startup_instructions') or {}
+    if not loaded:
+        return None
+    return {k: loaded[k] for k in ('enabled', 'sha256', 'source_sha256', 'loop_prevention_enabled')
+            if k in loaded}
+
+
 class Frontend:
     key_sha256 = None
     loaded_model = None
     idle_since = None
     _shutting_down = False
     _state = None
+    _startup_instructions = None
     _snapshot = None
 
     def __init__(self, model_port):
@@ -205,7 +214,8 @@ class Frontend:
         self.idle_since = None  # monotonic time the last lease was returned with the model still loaded
         self._shutting_down = False
         self._state = LeaseState.FREE_STOPPED
-        self._snapshot = (LeaseState.FREE_STOPPED, None)
+        self._startup_instructions = None
+        self._snapshot = (LeaseState.FREE_STOPPED, None, None)
         self.networks, self.networks_at = [], 0.0
         self.search_results = hosted_search.Results()  # outlive leases: a resumed conversation replays them
         self.new_search_session()
@@ -251,7 +261,7 @@ class Frontend:
     def _sync_state_locked(self):
         if self._state is None:
             self._state = self._derive_state()
-            self._snapshot = (self._state, self.loaded_model)
+            self._snapshot = (self._state, self.loaded_model, self._startup_instructions)
         self._assert_state_invariant_locked(self._state)
         return self._state
 
@@ -261,7 +271,7 @@ class Frontend:
             raise Refused(403, 'A valid lease key is required.')
 
     def _transition_locked(self, event, *, key=None, key_sha256=_KEEP, loaded_model=_KEEP,
-                           idle_since=_KEEP, shutting_down=_KEEP, commit=True):
+                           idle_since=_KEEP, shutting_down=_KEEP, startup_instructions=_KEEP, commit=True):
         state = self._sync_state_locked()
         if state is LeaseState.SHUTTING_DOWN:
             raise Refused(503, 'Frontend is shutting down.')
@@ -286,39 +296,39 @@ class Frontend:
             self.idle_since = idle_since
         if shutting_down is not _KEEP:
             self._shutting_down = shutting_down
+        if startup_instructions is not _KEEP:
+            self._startup_instructions = startup_instructions
+        if self.loaded_model is None:
+            self._startup_instructions = None
         self._state = next_state
         self._assert_state_invariant_locked(next_state)
-        self._snapshot = (next_state, self.loaded_model)
+        self._snapshot = (next_state, self.loaded_model, self._startup_instructions)
         return next_state
 
     def require(self, key):
         with self.lock:
             self._transition_locked(LeaseEvent.REQUIRE, key=key)
 
-    def _startup_instructions_locked(self, loaded_model):
-        if not loaded_model:
-            return None
-        loaded = (self.model.status().get('native_health') or {}).get('startup_instructions') or {}
-        return {k: loaded[k] for k in ('enabled', 'sha256', 'source_sha256', 'loop_prevention_enabled')
-                if k in loaded}
-
     def health(self):
         # The loaded model's startup-prompt hashes (never the text), so a caller that let
         # another client start the model can still bind the prompt it ran with.
+        # Read only the in-memory snapshot: never call model.status() while holding self.lock,
+        # or a slow native /health check blocks concurrent /lease/acquire and SSE passthrough.
         if self.lock.acquire(blocking=False):
             try:
                 state = self._sync_state_locked()
                 loaded = self.loaded_model
-                startup = self._startup_instructions_locked(loaded)
+                startup = self._startup_instructions if loaded else None
             finally:
                 self.lock.release()
         else:
             snapshot = self._snapshot
             if snapshot is not None:
-                state, loaded = snapshot
+                state, loaded, startup = snapshot
             else:
-                state, loaded = self._derive_state(), self.loaded_model
-            startup = None
+                state = self._derive_state()
+                loaded = self.loaded_model
+                startup = self._startup_instructions if loaded else None
         lease = 'held' if state in (LeaseState.HELD_STOPPED, LeaseState.HELD_RUNNING, LeaseState.SHUTTING_DOWN) else 'free'
         return {'service': 'qwen-strata-frontend', 'lease': lease,
                 'model': loaded, 'startup_instructions': startup}
@@ -365,7 +375,8 @@ class Frontend:
             model_name = status.get('model')
             if not model_name:
                 raise RuntimeError('Started model reported no model name.')
-            self._transition_locked(LeaseEvent.START, key=key, loaded_model=model_name, idle_since=None)
+            self._transition_locked(LeaseEvent.START, key=key, loaded_model=model_name, idle_since=None,
+                                    startup_instructions=_extract_startup_instructions(status))
             return dict(status, reused=False)
 
     def stop(self, key):
