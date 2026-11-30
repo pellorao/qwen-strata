@@ -17,7 +17,7 @@ Codex CLI 定时唤醒、未来待办提醒或 subagent 周期检查：读 [code
 
 ## Git 与安装
 
-- Git 只有一个长期分支 `master`，只在本机工作，直接在 `master` 上提交（本工程现无远端，不推送）。
+- Git 只有一个长期分支 `master`，只在本机工作，直接在 `master` 上提交（worker 经 worktree 合入 `master`），由 Main 在提交/落地后自动推送至 `origin/master`。
 - Strata 只在本机安装使用。部署、升级、调参和测量都针对本机安装。
 - 本机安装的事实：配置在 `config/installation.json`，调用手册段落在 `docs/installation-local-sections.md` 和 `docs/installation-local-sections.zh-CN.md`，说明在 `docs/local-installation.md`，新报告在 `reports/<版本或主题>/`。
 - 安装路径、客户端连接前端用的 `frontend_url`（都在 `project.private.toml` 的 `[installation]` 表）（仅作无 WSL 路由表时的后备）和凭据只在 `project.private.toml`，不写进其他来源；前端监听网卡名前缀和端口（`listen_interface`、`port`；前端每次启动现取该网卡地址，WSL 侧调用方取默认网关，不写死地址）是公开部署数据，在 `config/installation.json`，并渲染进调用手册和安装目录的 `config/frontend.json`。`.claude/settings.json` 的 deny 路径用通配，不写具体安装名。
