@@ -33,7 +33,7 @@ class FakeModel:
         self.running, self.native_key, self.options = True, 'native-secret', options
         self.starts += 1
         self.reasoning_defaults = {'reasoning_effort': 'high', 'reasoning_budget_tokens': 8192, 'max_tokens': 24576}
-        return {'status': 'running', 'model': 'qwen3.8-flash-next-iq3_xxs'}
+        return self.status()
 
     def stop(self):
         self.running, self.native_key = False, None
@@ -42,9 +42,10 @@ class FakeModel:
     def status(self):
         if not self.running:
             return {'status': 'stopped'}
-        return {'status': 'running', 'native_health': {'startup_instructions': {
-            'path': 'config/prompts/startup-instructions.txt', 'sha256': 'loaded', 'source_sha256': 'source',
-            'enabled': True, 'loop_prevention_enabled': False}}}
+        return {'status': 'running', 'model': 'qwen3.8-flash-next-iq3_xxs',
+                'native_health': {'startup_instructions': {
+                    'path': 'config/prompts/startup-instructions.txt', 'sha256': 'loaded', 'source_sha256': 'source',
+                    'enabled': True, 'loop_prevention_enabled': False}}}
 
 
 class Upstream(BaseHTTPRequestHandler):
@@ -462,7 +463,8 @@ def new_test_frontend(model=None):
     front.key_sha256 = front.loaded_model = front.idle_since = None
     front._shutting_down = False
     front._state = frontend.LeaseState.FREE_STOPPED
-    front._snapshot = (frontend.LeaseState.FREE_STOPPED, None)
+    front._startup_instructions = None
+    front._snapshot = (frontend.LeaseState.FREE_STOPPED, None, None)
     front.allowed = lambda client: True
     front.search_results = frontend.hosted_search.Results()
     front.new_search_session()
@@ -971,6 +973,74 @@ class ConcurrencyTests(unittest.TestCase):
             conn.close()
             server.shutdown()
             server.server_close()
+
+    def test_health_never_calls_slow_model_status_or_blocks_acquire_and_stream(self):
+        class SlowStatusModel(FakeModel):
+            def __init__(self):
+                super().__init__()
+                self.status_calls = 0
+                self.block_status = False
+                self.unblock = threading.Event()
+
+            def status(self):
+                if self.block_status:
+                    self.status_calls += 1
+                    self.unblock.wait(timeout=2)
+                return super().status()
+
+        model = SlowStatusModel()
+        front = new_test_frontend(model)
+        key = front.acquire()['key']
+        front.start(key, {})
+        front.release(key)
+
+        model.block_status = True
+        try:
+            snap = front.health()
+            self.assertEqual(snap['lease'], 'free')
+            self.assertEqual(snap['model'], 'qwen3.8-flash-next-iq3_xxs')
+            self.assertEqual(snap['startup_instructions'], {
+                'enabled': True, 'sha256': 'loaded', 'source_sha256': 'source', 'loop_prevention_enabled': False})
+            self.assertEqual(model.status_calls, 0)
+
+            # FREE_RUNNING: concurrent health() must not cause acquire() to fail with 409.
+            key2 = front.acquire()['key']
+            self.assertEqual(front.health()['lease'], 'held')
+
+            # HELD_RUNNING: health() and require_running() must not block each other.
+            barrier = threading.Barrier(4)
+            errors = []
+
+            def run_health():
+                barrier.wait()
+                try:
+                    res = front.health()
+                    self.assertEqual(res['lease'], 'held')
+                    self.assertIsNotNone(res['startup_instructions'])
+                except Exception as exc:
+                    errors.append(exc)
+
+            def run_require():
+                barrier.wait()
+                try:
+                    front.require_running(key2, model.native_key)
+                except Exception as exc:
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=run_health), threading.Thread(target=run_health),
+                       threading.Thread(target=run_require), threading.Thread(target=run_require)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=2)
+            self.assertEqual(errors, [])
+            self.assertEqual(model.status_calls, 0)
+
+            front.stop(key2)
+            self.assertIsNone(front.health()['startup_instructions'])
+            self.assertIsNone(front.health()['model'])
+        finally:
+            model.unblock.set()
 
 
 if __name__ == '__main__':
