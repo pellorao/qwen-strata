@@ -19,10 +19,8 @@ Codex CLI 定时唤醒、未来待办提醒或 subagent 周期检查：读 [code
 
 - Git 只有一个长期分支 `master`，只在本机工作，直接在 `master` 上提交（worker 经 worktree 合入 `master`），由 Main 在提交/落地后自动推送至 `origin/master`。
 - Strata 只在本机安装使用。部署、升级、调参和测量都针对本机安装。
-- 本机安装的事实：配置在 `config/installation.json`，调用手册段落在 `docs/installation-local-sections.md` 和 `docs/installation-local-sections.zh-CN.md`，说明在 `docs/local-installation.md`，新报告在 `reports/<版本或主题>/`。
+- 本机安装的事实：配置在 `config/installation.json`，调用手册段落在 `docs/installation-local-sections.md` 和 `docs/installation-local-sections.zh-CN.md`，说明（含新报告路径约定）在 [docs/local-installation.md](docs/local-installation.md)。
 - 安装路径、客户端连接前端用的 `frontend_url`（都在 `project.private.toml` 的 `[installation]` 表）（仅作无 WSL 路由表时的后备）和凭据只在 `project.private.toml`，不写进其他来源；前端监听网卡名前缀和端口（`listen_interface`、`port`；前端每次启动现取该网卡地址，WSL 侧调用方取默认网关，不写死地址）是公开部署数据，在 `config/installation.json`，并渲染进调用手册和安装目录的 `config/frontend.json`。`.claude/settings.json` 的 deny 路径用通配，不写具体安装名。
-
-本机说明：[docs/local-installation.md](docs/local-installation.md)。
 
 ## 硬约束
 
@@ -40,7 +38,7 @@ Codex CLI 定时唤醒、未来待办提醒或 subagent 周期检查：读 [code
 5. **只对外一个模型，参数按量化绑定**。对外模型是 `config/installation.json` 的 `models`（恰好一个），所有任务都用它；当前值见[本机说明](docs/local-installation.md)。其他量化权重可以保留，只在用户提出专门针对它们的任务时运行或测试，做法见部署规则。一个量化的调参结论，不套用到另一量化。
 6. **工程是唯一来源**。代码、提示、调用手册和安装配置以本工程为准；安装目录只是部署目标，不反向取源。
 7. **推理在 Windows 原生进程**。WSL 保持 NAT，不加端口转发。
-8. **下载**。本机优先走总层 `~/projects/.hub/bin/direct-dl.py` 分流直连：经物理网卡直连（A/B 类）不受 1 GB 手动下载限制；回退走 VPN（C 类）或单次预期下载/写入 `>= 100 MB` 时按总层规则（`~/projects/.hub/user.md` 与全局规则向 Main 报备/门控）。探索性下载只放 `.tmp/`，决定采用后才进入长期位置。
+8. **下载**。分流直连（`direct-dl.py`）、VPN 与 `>= 100 MB` 报备/门控按总层规则（`~/projects/.hub/user.md` 与全局规则）执行。探索性下载只放 `.tmp/`，决定采用后才进入长期位置。
 9. **不依赖 harness 的付费服务**。Strata 作为后端时，审批、搜索、摘要等辅助能力由 Strata 或本工程（如 Brave）提供，不使用 Codex、Claude Code 自家模型或服务；只有不需要订阅也能使用的服务才可以例外。
 
 ## 工作方式
@@ -51,7 +49,7 @@ Codex CLI 定时唤醒、未来待办提醒或 subagent 周期检查：读 [code
 - **简化优先**：不保留一次性脚本、已关闭路线的代码和无价值的测试。新增实现前先看能否删除或合并旧的。
 - 汇报时先说结论、意义和适用范围，再给关键数据和链接。失败和未验证项要明说，局部或模拟通过不说成整体通过。
 - **少用付费模型**：能先用本地模型或机械检查排除的问题，先排除再决定是否需要付费模型（Opus 等的子 agent、参考运行、审计和裁决）。
-- **昂贵搜索用二分法**：调参、场景难度这类每一步都要跑模型的搜索，不做小步迭代（梯度下降式的微调需要太多步）。先定取值范围，从中点开始：结果偏小就直接跳到上界，偏大就取当前点和已知偏小点的中点，每一步把区间对半缩小。上界未知时先大步或倍增探出边界，再对半。前提是评分在区间内单调；发现不单调就停下重新划区间。单次结果有噪声，落在判定线附近时先补测再定方向。停止条件事先写进计划（区间小于有意义的分辨率，或已达到目标）。
+- **昂贵搜索用二分法**：调参、场景难度这类每一步都要跑模型的搜索不做小步迭代，按[测量规则](.claude/rules/measurement.md#设计)的二分法流程执行。
 - 进度记录：`README.md` 放现行决定和主线；完成项移入 `docs/work-history/recent.md`（旧记录留在 `docs/work-history.md`）；全部待办和仍需重复执行的流程只放状态页 `queue`。待用户决定的事项只放状态页 `decide`。
 
 ## 目录
