@@ -2,7 +2,7 @@
 
 Maintains the local Qwen3.8-Flash-Next / Strata inference service (running natively on Windows) and measures its performance as an agent backend for Codex, Claude Code, and similar harnesses.
 
-Topic rules: Claude Code loads them automatically via frontmatter `paths`; harnesses that do not auto-load by path (such as Codex) must read the corresponding rule before touching any path in the table below. When designing measurements, scoring criteria, or scenarios in a plan, `.tmp`, or conversation—where path triggers do not apply—also read the corresponding rule first. Repeatable procedures live in `.claude/skills/` (Codex discovers the same copy via the `.agents/skills` symlink). Active project-wide decisions are in [README](README.md#现行决定).
+Topic rules: Claude Code loads them automatically via frontmatter `paths`; harnesses that do not auto-load by path (such as Codex) must read the corresponding rule before touching any path in the table below. When designing measurements, scoring criteria, or scenarios in a plan, `.tmp`, or conversation—where path triggers do not apply—also read the corresponding rule first. Repeatable procedures live in `.claude/skills/` (Codex discovers the same copy via the `.agents/skills` symlink). Active project-wide decisions are in the README "现行决定" section ([README](README.md)).
 
 Operational rules (status page and push notifications, long-running background tasks, independent review, quota): harnesses that have not loaded user-level `~/.gemini/` or `~/.claude/` rules (such as Codex) must read [agent-operations](docs/agent-operations.md) before starting work.
 
