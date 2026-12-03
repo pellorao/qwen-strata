@@ -5,68 +5,68 @@ paths:
   - "benchmarks/**"
 ---
 
-# 测量规则
+# Measurement Rules
 
-## 设计
-- 调参和条件对比每个条件跑 3 次，取算术平均；影响输出的调参参数按分阶段判定逐步增加样本（`n=3→11`）。按重要度逐个维度比较，其余条件固定；不组合成矩阵。ARW reviewer 场景的现行做法见 [ARW Reviewer 测量规则](reviewer-suite.md#现行做法2026-11-22-起)（v1 规则与场景流程已归档在 tag `reviewer-bench-v1`）。
-- 不同量化的结果分开计算，不混合均值。基础条件和候选必须在同一安装内对照。
-- 记录版本、全部参数、执行顺序、缓存冷暖、加载耗时；复用旧结果必须满足冻结输入、评分和固定条件完全相同。
-- **harness 版本**（用户 2026-10-23）：Codex、Claude Code 等 harness 不长期钉在旧版。每项工作（一次 benchmark、一项测量、一次工具验证）开始时换成当时的最新版，开始后到结束固定不变，版本和 SHA 写进绑定；换版后先重跑该 harness 的零模型 mock 门，Claude Code 另跑 `tools.ops.claude_compact_probe`。已结束工作的结果照旧按当时版本记录，不追溯。版本、SHA 和 benchmark 副本路径只在 `tools/strata/harness_pins.py` 一处配置，工具默认就用它，版本或 SHA 不符即拒绝运行；副本按旧 benchmark 计划第 3 节的做法安装（计划已删，见 tag `reviewer-bench-v1` 里的 `benchmarks/multi-model-v1/plan.md`）（只读、不在 PATH 上、核对官方 checksum 或 registry integrity）。冻结计划（`arw-dimension-v1` 等）用它自己记的 Codex 版本的副本，所以旧副本在它的结果可能重新 prepare（如重新计分）期间保留。
-- **新版沿用上一版**（用户 2026-10-24）：benchmark 或测量出新版时，运行设计、计分规则和设置默认沿用上一版。只有理由充分才改，例如新版改了规则 A，而规则 A 影响规则 B，所以 B 也要改。每处改动都写明理由。
-- **模型地位相同**（用户 2026-10-24）：多模型 benchmark 里 Strata 与其他参与模型地位相同；计划和报告不写成「Strata 与其他模型对照」。
-- **多模型 benchmark 不做组间比较**（用户 2026-10-25）：不出比较族、检验、组间差值、高于 / 低于结论和排名；条件完全相同的组（同一场景、模型、harness、强度）的组内统计照旧，另给逐实例的详细结果。比较由外部页面的使用者自己做。
-- **空闲时加测**（用户 2026-10-13）：GPU 空闲（租约空闲、无其他排队测量）时，可以给测量提前加测，把有效实例数提高到 10 次或更多，以降低评分随机性。加测不得拖慢其他工作：后续步骤（评估、判定、下一项工作）按原定次数照常进行，加测与之并行，结果出来后再补进报告。目标次数在看到加测结果之前定好并写进计划，不按中途结果决定停不停；报告同时给出原定次数和全部次数的结果。加测优先级最低（用户 2026-10-21）：不占 Anthropic agent 名额，由运行脚本自己跑，Main 的定时检查看状态，不为它单开或保留监督 agent；真实工作需要 GPU 或名额时，加测在当前实例结束后让出。
-- Claude Code 测试隔离（用户 2026-10-14）：在测试里用 `qwen-agent` 启动 Claude Code（升级短检查、冒烟检查、测量）时，必须在隔离环境运行，不让它接触额外的规则或配置。具体做法：`CLAUDE_CONFIG_DIR` 指向全新的临时目录，只放测试需要的设置；工作目录放在工程目录外；不加载用户 `~/.claude` 下的 CLAUDE.md、settings、hooks、skills 和 memory。只换 `CLAUDE_CONFIG_DIR` 不够：工作目录在 `/home/pello` 之下时，Claude Code 会把祖先目录的 `/home/pello/.claude/CLAUDE.md` 当项目说明加载，所以要同时加 `--setting-sources user`（user 即全新的 `CLAUDE_CONFIG_DIR`），或把工作目录放在 `/home/pello` 之外（v0.1.45 升级时用假服务器证实，2026-10-18）。`qwen-agent` 自己带的设置（审批、压缩提示 hook）照常传入。从 agent 会话里启动时，用 `env -i` 只给最小环境（PATH、HOME、LANG、`CLAUDE_CONFIG_DIR` 等测试需要的变量），不把父会话的变量和用户的第三方 key 传下去；`qwen-agent` 自身也会去掉父会话的 `CLAUDE*` 变量。剩余途径：同用户进程能读祖先进程的 `/proc/<pid>/environ`，环境变量层面清不掉，只能靠沙箱（2026-10-19）。用真实配置目录运行的 Anthropic 模型 headless（Opus、Haiku 的参考运行和盲答）不适用 `user`：那样会加载真实的 `~/.claude/settings.json`，包括 hook 和权限，所以改用 `--setting-sources ""`，不加载任何设置源（与 v2 相同，2026-10-18）。日常使用不隔离。
-- 跨 harness 比较时，各 harness 的设置尽量一致（窗口、压缩点、强度对应、输出上限、提示接入等）；“各用原生设置”不是目标。只有理由充分时才保留差异（比如某个 harness 更适合某个配置），理由写进计划，开跑前用零模型方式核对两边实际生效的值（用户 2026-10-22）。
-- 主板 BIOS 升级（7E13v1C）和 CPU 功耗档 Intel Default Settings 前后的速度不直接比较。
-- **昂贵搜索用二分法**：调参、场景难度这类每一步都要跑模型的搜索，不做小步迭代（梯度下降式的微调需要太多步）。先定取值范围，从中点开始：结果偏小就直接跳到上界，偏大就取当前点和已知偏小点的中点，每一步把区间对半缩小。上界未知时先大步或倍增探出边界，再对半。前提是评分在区间内单调；发现不单调就停下重新划区间。单次结果有噪声，落在判定线附近时先补测再定方向。停止条件事先写进计划（区间小于有意义的分辨率，或已达到目标）。
+## Design
+- Run 3 trials per condition for tuning and condition comparisons, taking the arithmetic mean; output-affecting tuning parameters use staged decision-making to increase sample size (`n=3→11`). Compare one dimension at a time in order of importance while holding other conditions fixed; do not form a matrix. For current ARW reviewer scenario practice, see [ARW Reviewer measurement rules](reviewer-suite.md#current-practice-since-2026-11-22) (v1 rules and scenario procedures are archived under tag `reviewer-bench-v1`).
+- Compute results separately per quantization; never pool means across quantizations. Baseline and candidate conditions must be compared within the same installation.
+- Record versions, all parameters, execution order, cache warmth, and loading time; reusing old results requires identical frozen inputs, scoring, and fixed conditions.
+- **Harness versions** (user 2026-10-23): Codex, Claude Code, and similar harnesses are not pinned to old versions long-term. At the start of each work item (a benchmark, a measurement, a tool verification), update to the current latest version, keep it fixed until that work ends, and record the version and SHA in the binding; after any version change, rerun that harness's zero-model mock gate, and for Claude Code also run `tools.ops.claude_compact_probe`. Results of finished work remain recorded under their original versions without retroactive changes. Version, SHA, and benchmark copy paths are configured in one place only: `tools/strata/harness_pins.py`, which tools use by default and refuse to run if version or SHA mismatches; benchmark copies are installed per section 3 of the old benchmark plan (removed from HEAD; see `benchmarks/multi-model-v1/plan.md` in tag `reviewer-bench-v1`: read-only, off `PATH`, verified against official checksum or registry integrity). Frozen plans (`arw-dimension-v1`, etc.) use the copy of the Codex version they record, so old copies are kept while their results may still be re-prepared (e.g., re-scored).
+- **New versions inherit the previous version** (user 2026-10-24): when a new version of a benchmark or measurement is released, run design, scoring criteria, and settings default to the previous version. Change them only with sufficient reason—for example, the new version changed rule A, which affects rule B, so B must also change. Document the reason for every change.
+- **Equal model standing** (user 2026-10-24): in multi-model benchmarks, Strata has the same standing as all other participating models; plans and reports must not be framed as "Strata vs. other models".
+- **No cross-group comparisons in multi-model benchmarks** (user 2026-10-25): do not output comparison families, significance tests, inter-group deltas, higher/lower conclusions, or rankings; keep intra-group statistics for identical conditions (same scenario, model, harness, effort) and provide per-instance detailed results. Comparisons are left to consumers of external pages.
+- **Extra runs when idle** (user 2026-10-13): when the GPU is idle (lease free, no other queued measurements), extra runs may be added in advance to raise valid instance count to 10 or more to reduce scoring variance. Extra runs must not delay other work: subsequent steps (evaluation, judgment, next work item) proceed as scheduled on the planned count while extra runs execute in parallel, and results are folded into the report once ready. The target count must be set and written into the plan before seeing any extra-run results, never adjusted mid-way based on interim scores; the report presents both the planned-count and full-count results. Extra runs have the lowest priority (user 2026-10-21): they do not occupy Anthropic agent slots, run via the driver script itself, are checked by Main's periodic check without spawning or keeping a supervising agent, and yield after the current instance finishes whenever real work needs the GPU or slots.
+- **Claude Code test isolation** (user 2026-10-14): when launching Claude Code via `qwen-agent` in tests (upgrade short checks, smoke checks, measurements), run in an isolated environment so it cannot touch extra rules or configs. Specifically: point `CLAUDE_CONFIG_DIR` to a fresh temporary directory containing only test settings; place the working directory outside the repo; do not load `CLAUDE.md`, `settings`, `hooks`, `skills`, or `memory` from `~/.claude`. Changing `CLAUDE_CONFIG_DIR` alone is not enough: when the working directory is under `/home/pello`, Claude Code loads ancestor `/home/pello/.claude/CLAUDE.md` as project instructions, so also pass `--setting-sources user` (where `user` is the fresh `CLAUDE_CONFIG_DIR`) or place the working directory outside `/home/pello` (verified with a fake server during v0.1.45 upgrade, 2026-10-18). `qwen-agent`'s own settings (approval, compaction prompt hook) are passed as usual. When launching from an agent session, use `env -i` to pass only a minimal environment (`PATH`, `HOME`, `LANG`, `CLAUDE_CONFIG_DIR`, etc.), stripping parent-session variables and the user's third-party keys; `qwen-agent` itself also strips parent `CLAUDE*` variables. Residual channel: same-user processes can read ancestor `/proc/<pid>/environ`, which cannot be cleared at the env level and relies on sandboxing (2026-10-19). Headless Anthropic runs using the real config directory (Opus/Haiku reference runs and blind answers) do not use `user`, because that would load the real `~/.claude/settings.json` including hooks and permissions; use `--setting-sources ""` instead to load no setting sources (same as v2, 2026-10-18). Daily interactive use is not isolated.
+- When comparing across harnesses, keep settings as consistent as possible across harnesses (context window, compaction point, effort mapping, output cap, prompt attachment, etc.); "using each harness's native defaults" is not a goal. Keep differences only with sufficient justification (e.g., a harness is better suited to a setting), document the justification in the plan, and verify actual effective values on both sides in zero-model mode before starting (user 2026-10-22).
+- Speeds before and after motherboard BIOS upgrade (`7E13v1C`) and CPU power profile `Intel Default Settings` are not directly comparable.
+- **Use binary search for expensive searches**: for tuning, scenario difficulty, and other searches where each step runs a model, do not use small-step iteration (gradient-descent-style fine steps take too many runs). First define the range and start at the midpoint: if the result is too low, jump straight to the upper bound; if too high, take the midpoint between the current point and the known low point, halving the interval each step. If the upper bound is unknown, probe it with large steps or doubling first, then halve. This assumes monotonicity within the interval; if non-monotonicity is observed, stop and redefine the interval. Single runs are noisy; when landing near the decision boundary, run additional samples before choosing direction. Write the stopping condition into the plan beforehand (interval smaller than meaningful resolution, or target reached).
 
-## 原则
-- 评分或场景有缺陷就修正并出新版本，接受与旧结果不可比；旧结果留作历史基线和噪声估计（用户 2026-10-15）。提选项时先问哪种做法让分数更准确，不把"保持可比、少做工作"当默认推荐；评分审计的目的同样是效度。
-- 定口径只论逻辑与效度：该用例应归哪类、算对还是算错、该不该罚；分数怎么变、某版本能否达标不作论据（用户 2026-10-15）。重算分数只检查实现是否正确，并写进报告作参考，不作选口径的理由。口径变化交用户定。
+## Principles
+- When scoring or a scenario has a defect, fix it and release a new version, accepting incomparability with old results; keep old results as historical baselines and noise estimates (user 2026-10-15). When proposing options, ask first which approach makes the score more accurate rather than defaulting to "preserve comparability / do less work"; scoring audits serve validity as well.
+- Criteria decisions argue logic and validity only: which category a case belongs to, whether it is right or wrong, and whether it should be penalized; how scores move or whether a version meets a threshold are not valid arguments (user 2026-10-15). Recomputing scores only checks implementation correctness and is recorded in the report for reference, never as a reason to choose criteria. Criteria changes are decided by the user.
 
-## 计量
-- token 只从引擎内部日志计算，逐个实际执行段累加 `read`（未缓存输入）、`reused`（已缓存输入）、`generated`（输出），包括续生成、压缩和 guardian 请求。用 `tools/metrics/strata_tokens.py` 计算。API usage 只用于对账。
-- 缺失的计数记为未知，不填零，也不用 API 数值补。有依据时可以给出上下界范围，并说明假设。
-- 每次模型运行后统计四项速度（token/s），工作时间用 `tools/metrics/review_work_time.py` 计算：
-  - 引擎输入 = read / 输入处理秒数
-  - 引擎输出 = generated / 解码秒数
-  - 任务平均输入 = 累计 read / 工作秒数
-  - 任务平均输出 = 累计 generated / 工作秒数
-- 多个实例的速度按总 token ÷ 总耗时汇总，不取各实例速度的算术平均（用户 2026-10-22）。
-- 工作时间包括推理、工具执行与等待、任务内自动恢复；不包括停机，以及回合结束后等待下一条指令的空闲。
-- 耗时一律从模型开始正式工作（首个请求进入引擎）算到任务完成，不含部署、模型加载与预热、批次准备（用户 2026-10-13）。
-- 报告固定保留逐实例表（用户 2026-10-13）：耗时、三类 token（read / reused / generated）、两种口径的输入输出速度——模型直接速度（上面的引擎输入、引擎输出）和用户感知速度（上面的任务平均输入、任务平均输出）。原始明细删除后仍要能据此比较速度，所以写进 `summary.md`/`summary.json`，不只留在 `.tmp/`。
-- Opus 等 API 参照：token 按 API usage 记录并注明来源；用户感知速度同样从开始工作算到完成。模型直接速度只要求尽量准确，数据来源不固定（用户 2026-10-14）。子 agent 会话记录的流式 usage 只有占位值（`output_tokens` 8），不能用来算速度；探针做法见[测量附注](../../docs/measurement-notes.md#opus-参照速度探针)。
-- 等效费用（美元，3 位小数，只用于用户指定的报告）=(未缓存 × 0.15 + 已缓存 × 0.016 + 输出 × 0.47) / 1e6。三类 token 任一未知，费用即未知。
+## Metering
+- Compute tokens solely from engine internal logs, summing `read` (uncached input), `reused` (cached input), and `generated` (output) across every actual execution segment, including continuations, compaction, and guardian requests. Compute with `tools/metrics/strata_tokens.py`. API usage is for reconciliation only.
+- Record missing counts as unknown; never fill with zero or substitute API numbers. Bounds may be given when supported by evidence, stating assumptions.
+- After each model run, compute four speeds (`token/s`), with work time computed by `tools/metrics/review_work_time.py`:
+  - Engine input = `read` / input-processing seconds
+  - Engine output = `generated` / decode seconds
+  - Task average input = cumulative `read` / work seconds
+  - Task average output = cumulative `generated` / work seconds
+- Aggregate speed across multiple instances as total tokens / total elapsed time, never the arithmetic mean of per-instance speeds (user 2026-10-22).
+- Work time includes inference, tool execution and waiting, and in-task auto-recovery; it excludes downtime and idle time between turns waiting for the next instruction.
+- Elapsed time always runs from when the model begins real work (first request enters the engine) to task completion, excluding deployment, model loading and warm-up, and batch preparation (user 2026-10-13).
+- Reports always keep a per-instance table (user 2026-10-13): elapsed time, the three token types (`read` / `reused` / `generated`), and both input/output speed definitions—model direct speed (engine input, engine output) and user-perceived speed (task average input, task average output). Speeds must remain comparable after raw details are deleted, so write them into `summary.md`/`summary.json`, not only `.tmp/`.
+- Opus and other API references: record tokens from API usage and state the source; user-perceived speed likewise runs from work start to completion. Model direct speed only needs to be as accurate as feasible, with no fixed data source (user 2026-10-14). Subagent session streaming usage has placeholder values (`output_tokens` = 8) and cannot be used for speed; see [measurement notes](../../docs/measurement-notes.md#opus-参照速度探针) for the probe method.
+- Equivalent cost (USD, 3 decimal places, only for user-specified reports) = `(uncached * 0.15 + cached * 0.016 + output * 0.47) / 1e6`. If any of the three token types is unknown, cost is unknown.
 
-## 评分口径
-调参和 benchmark 用不同的评分口径，按场景选择，不混用（用户 2026-10-12）。ARW reviewer 场景由 ARW 入口 `reviewer-capability score` 计分，见 [ARW Reviewer 测量规则](reviewer-suite.md#现行做法2026-11-22-起)（v1 评分 r8 规则已归档在 tag `reviewer-bench-v1`）。
+## Scoring Criteria
+Tuning and benchmarks use different scoring criteria selected per scenario and never mixed (user 2026-10-12). ARW reviewer scenarios are scored by ARW's entry point `reviewer-capability score`; see [ARW Reviewer measurement rules](reviewer-suite.md#current-practice-since-2026-11-22) (v1 scoring r8 rules are archived under tag `reviewer-bench-v1`).
 
-- 有歧义的题（用户 2026-10-25）：场景用例两种解读都说得通、又分不出优劣的，删掉或换成没有歧义的题，不在裁决说明里硬选一种。答案键外的 finding 删不掉，这时歧义若出在场景文本，就改场景文本消除（如 multi-model-v2 的 SR v4.4、v4.5）；裁决说明只写有明确依据、能判出优劣的读法，依据要写出来。
-- 同一次测量的全部场景和实例用同一套评分规则；规则在测量中途变化时，全部跑完后按最新规则统一重评一次（不涉及模型），不逐批混用（用户 2026-10-12）。
-- 调参选择（核心门槛；完整协议见[调参统计协议](../../docs/tuning-protocol.md)，做调参设计、写调参计划或处理 `tools/tuning/` 前必读）：
-  - 不影响输出的参数：按块交替排程（如 `AA BB BB AA`），每次换条件部署、加载并预热，按逐回合速度比中位数以引擎输出 tok/s 选择。
-  - 影响输出的参数：分阶段判定 `n=3→11`（每轮 +2，O'Brien–Fleming 边界），`|d| + 2·SE < δ`（`δ=0.05`）判等效并按引擎输出 tok/s 选择；11 个仍未判定则停下分析交用户。
-  - 调参负载：默认用可机械判定的专用负载；ARW 场景只有 10 次组内 `SD ≤ 0.068` 才考虑用于调参（见 [ARW Reviewer 测量规则](reviewer-suite.md#现行做法2026-11-22-起)，v1 规则已归档在 tag `reviewer-bench-v1`）；工作时间不作强选择依据。
+- Ambiguous items (user 2026-10-25): if a scenario case admits two defensible interpretations with no basis to prefer one, delete it or replace it with an unambiguous item rather than forcing one reading in the judgment notes. Findings outside the answer key cannot be deleted; if the ambiguity comes from scenario text, edit the scenario text to remove it (e.g., `SR v4.4`, `v4.5` in `multi-model-v2`). Judgment notes only state readings with clear evidence showing superiority, and must state that evidence.
+- All scenarios and instances in the same measurement use the same scoring rules; if rules change mid-measurement, re-score all completed runs once under the latest rules (no model calls) rather than mixing across batches (user 2026-10-12).
+- Tuning selection (core gate; full protocol in [tuning statistical protocol](../../docs/tuning-protocol.md), mandatory reading before designing tuning, writing tuning plans, or touching `tools/tuning/`):
+  - Parameters that do not affect output: schedule in alternating blocks (e.g., `AA BB BB AA`), deploying, loading, and warming up on each condition switch, and select by median per-turn speed ratio on engine output `tok/s`.
+  - Parameters that affect output: use staged decision-making `n=3→11` (`+2` per round, O'Brien-Fleming boundaries); declare equivalence if `|d| + 2·SE < δ` (`δ=0.05`) and select by engine output `tok/s`; if still undecided at 11, stop, analyze, and hand to the user.
+  - Tuning workload: default to dedicated mechanically scorable workloads; ARW scenarios are considered for tuning only if 10-trial within-group `SD <= 0.068` (see [ARW Reviewer measurement rules](reviewer-suite.md#current-practice-since-2026-11-22); v1 rules archived under tag `reviewer-bench-v1`). Work time is not a strong selection criterion.
 
-## 会话分析（用户 2026-10-14）
-- 会话分析是优化模型参数和测试场景的必要手段，能做就做。试跑、初筛、正式测量和调参实例都要分析 Strata 的实际会话：它按什么顺序、以多大块读入材料；每道题或每个问题是怎么解出或找到的，靠对照、执行代码还是搜索；每个失败卡在哪一步；参数改变时，行为上有什么变化。判断场景是否达到设计目的、下一步改题或调参，都以这个分析为依据，不凭猜测模型的想法。结论写进进度记录和报告。
-- 控制 token 消耗，做法和安全检查一样：先用脚本过滤掉无用数据，再让 agent 分析过滤后的内容。脚本负责提取动作序列（命令、读取范围、写入时刻和内容）、可见消息，以及与答案键的对应关系；不分析模型的推理内容（用户 2026-10-14：结论靠动作序列已足够，提取推理会触发 Anthropic 安全过滤）。重复的文件内容、完整工具输出和元数据不进入分析。只有过滤后的内容不足以下结论时，才按事件号调取对应的动作或消息原文。过滤脚本放进 `tools/`，复用已有的 `inspect_session`（已归档在 tag `reviewer-bench-v1`），能扩展就不新建。
+## Session Analysis (user 2026-10-14)
+- Session analysis is essential for optimizing model parameters and test scenarios; perform it whenever possible. For pilot runs, initial screens, formal measurements, and tuning instances, inspect Strata's actual sessions: in what order and chunk sizes it reads material; how each item or issue is solved or found (comparison, running code, or search); where each failure stalls; and how behavior changes with parameters. Base decisions on whether a scenario meets its design goal and what to adjust next on this analysis, never on guessing what the model thought. Record conclusions in progress logs and reports.
+- Control token usage the same way as safety checks: use scripts to filter out useless data before letting an agent analyze the filtered output. Scripts extract action sequences (commands, read ranges, write timestamps and contents), visible messages, and alignment with the answer key; do not analyze model reasoning content (user 2026-10-14: action sequences suffice for conclusions, and extracting reasoning triggers Anthropic safety filters). Repeated file contents, full tool outputs, and metadata do not enter analysis. Only when filtered output is insufficient for a conclusion should raw actions or messages be fetched by event ID. Filtering scripts go in `tools/`, reusing existing `inspect_session` (archived under tag `reviewer-bench-v1`) rather than building anew when extensible.
 
-## 失败与重跑
-- 先评估错误影响范围再决定重跑：影响该场景全部重复，修复后重跑全部；只影响当前一次，只重跑这一次；不影响结果，只修复不重跑。
-- 保留原始失败、恢复过程和额外消耗。不按得分挑选重跑。
-- 多跑的实例（补跑、因误判引出的重跑、并行调度多出的尝试）只要有效、且不是因为已有分数差才加跑，就和预登记的实例效力相同，全部进最终实例集合，不截取前 n 个（用户 2026-10-23）。加跑如果由分数触发，加跑的实例不进主统计，并在报告中说明。
-- 有效性判据只用因果上必需的条件；每多加一条旁证条件，都会额外排除一些实例，而且被排除的往往和结果相关（例如跑得久的实例才会遇到时限提醒），造成选择偏差（用户 2026-10-23）。
-- 压缩前后的请求超过压缩阈值（压缩前最后一个请求 = 阈值 + 一回合增量，压缩请求本身也在阈值附近）是正常现象，不作为实例无效的理由，只记录最大请求输入（用户 2026-10-24，确认窗口维决定 A）。
+## Failures and Reruns
+- Assess error blast radius before rerunning: if it affects all repeats of a scenario, fix and rerun all; if only the current run, rerun only this one; if it does not affect results, fix without rerunning.
+- Preserve original failures, recovery steps, and extra consumption. Never cherry-pick reruns by score.
+- Extra valid instances (fill-in runs, reruns triggered by false voids, extra attempts from parallel scheduling) have equal validity to pre-registered instances and all enter the final instance set—never truncated to the first `n`—provided they were not added because existing scores were poor (user 2026-10-23). Any extra runs triggered by scores are excluded from primary statistics and noted in the report.
+- Validity criteria use only causally necessary conditions; every extra circumstantial condition excludes additional instances, often correlated with outcome (e.g., slower runs hitting time-limit reminders), introducing selection bias (user 2026-10-23).
+- Requests around compaction exceeding the compaction threshold (the last request before compaction = threshold + one turn increment, and the compaction request itself is near the threshold) are normal, not grounds to void an instance; record only the max request input (user 2026-10-24, confirming window-dimension decision A).
 
-## 存放
-- `.tmp/`：运行副本、完整会话、请求响应、日志、逐项裁决、进行中的进展。
-- 每个实例跑完就清理残留（用户 2026-10-20，防止磁盘撑爆）：删掉场景仓库副本、prep、工作目录、`/tmp` 下属于本实例的条目，以及沙箱留下的占位目录。保留答案（报告），以及与临时目录无关的记录：会话历史（stream、rollout、machine.jsonl）、instance.json、日志、检查结果。删除前先确认会话检查、unexpected_changes 这类比对需要的内容已经产出。
-- `reports/`：只放**已结束**测量的摘要（`summary.md`）和可重算的完整精度数据（`summary.json`）。不放原始明细，测量未结束不发布。新报告写入 `reports/<版本或主题>/`；已有报告保留原路径。
-- （v1 benchmark 的工具链已归档在 tag `reviewer-bench-v1`，这一条只作历史口径。）多模型 benchmark 的 `summary.json` 和公开结果文件（`benchmark-results.json`）只经工具链生成：`bench_records` → `bench_score` → `benchmark_summary` → `benchmark_export`，补测、加测也一样，不用临时脚本代写（用户 2026-10-23：第三阶段补充曾由临时脚本写出，耗时只到 0.1 分钟、没有引擎速度）。工具不支持新配置或新阶段时先改工具，再生成。
-- `benchmarks/`：场景、规则、冻结输入的源文件。
-- 长期文档和报告不得依赖 `.tmp/` 才能理解或重算。删除明细后无法重放的部分，要写明边界。
-- 展示格式：已有表格的单位和精度不批量修改；任何舍入都不能把非零值显示成零。
-- 耗时单位（用户 2026-10-13）：reviewer 场景，以及任何平均耗时达到 100 秒的场景，耗时以分钟显示、保留一位小数（如 22.3 分钟），沿用 profile 报告的分钟格式；速度（tok/s）不受影响。
+## Storage
+- `.tmp/`: run copies, full sessions, request/response logs, per-item judgments, in-progress logs.
+- Clean up residuals as soon as each instance finishes (user 2026-10-20, to prevent disk exhaustion): delete scenario repo copies, `prep`, working directories, `/tmp` entries belonging to the instance, and sandbox placeholder directories. Keep answers (reports) and records independent of temp dirs: session history (`stream`, `rollout`, `machine.jsonl`), `instance.json`, logs, and check results. Before deleting, confirm outputs needed for comparisons (session checks, `unexpected_changes`) are already produced.
+- `reports/`: store only **completed** measurement summaries (`summary.md`) and full recomputable accuracy data (`summary.json`). Never store raw details or publish unfinished measurements. New reports go in `reports/<version-or-topic>/`; existing reports keep their original paths.
+- (Historical only; v1 benchmark toolchain is archived under tag `reviewer-bench-v1`.) `summary.json` and public result files (`benchmark-results.json`) for multi-model benchmarks are generated only via the toolchain: `bench_records` -> `bench_score` -> `benchmark_summary` -> `benchmark_export`, including backfill and extra runs, never written by ad-hoc scripts (user 2026-10-23: phase-3 backfill was once written by an ad-hoc script with 0.1-minute precision and missing engine speed). If the tool does not support a new config or phase, update the tool first, then generate.
+- `benchmarks/`: source files for scenarios, rules, and frozen inputs.
+- Long-term docs and reports must not depend on `.tmp/` to be understood or recomputed. Where deletion of raw details prevents replay, state the boundary.
+- Display format: do not batch-edit units or precision in existing tables; rounding must never display a non-zero value as zero.
+- Duration units (user 2026-10-13): reviewer scenarios, and any scenario with mean duration `>= 100` seconds, display duration in minutes to 1 decimal place (e.g., `22.3` min), matching the profile report minute format; speed (`tok/s`) is unaffected.

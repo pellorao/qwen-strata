@@ -4,8 +4,8 @@ paths:
   - "tools/loop/**"
 ---
 
-# 防循环检测规则
+# Loop Detection Rules
 
-**已弃用（用户 2026-10-11）**：服务端提醒默认关闭（`X-Loop-Reminder: on` 才开启），基础提示默认不加载防循环段，两者都不建议使用。检测器改进停止，已知局限（workdir 长路径造成的误报、`MIN_TERMS` 丢弃低多样性退化循环）只记录不修。观察一段时间没有明显重复后，由用户触发删除：提醒、检测器、防循环提示段、旧守卫工具和对应测试一起删。下文只用于离线复查；迭代已停止，恢复迭代时另行商定授权。
+**Deprecated (user 2026-10-11)**: server-side reminders are off by default (enabled only with `X-Loop-Reminder: on`), base prompts omit the loop-detection section by default, and neither is recommended. Detector improvements have stopped; known limitations (false positives from long workdir paths, `MIN_TERMS` dropping low-diversity degenerate loops) are documented only and not fixed. After an observation period with no obvious repetition, the user will trigger removal of reminders, detector, loop-detection prompt section, old guard tools, and their tests together. The notes below are for offline review only; iteration is stopped and resuming it requires separate agreement.
 
-离线复查按 `benchmarks/loop-detection-v2/protocol.md`（检测器约束、语料）与 `scoring-contract.md`（第 7 版评分合同）；开发集／验证集划分见 `split.json`（全部重新随机划分，种子 33688：开发集 165 个会话／117 组，验证集 70 个会话／39 组；共享同一初始任务的会话在同一侧），验证集不读取、不重放。机械规则只发提醒，不拒绝调用、不中断任务（用户 2026-10-10）；CPU 小模型和 Strata 判断两条路线已关闭，见[关闭报告](../../reports/v0.1.41/loop-strata-judge/summary.md)。
+Offline review follows `benchmarks/loop-detection-v2/protocol.md` (detector constraints, corpus) and `scoring-contract.md` (v7 scoring contract). The dev/val split is in `split.json` (all re-randomized, seed 33688: dev 165 sessions / 117 groups, val 70 sessions / 39 groups; sessions sharing the same initial task stay on the same side); the validation set is never read or replayed. Mechanical rules only issue reminders and never reject calls or interrupt tasks (user 2026-10-10); the CPU small-model and Strata-judge routes are closed, see [closure report](../../reports/v0.1.41/loop-strata-judge/summary.md).
