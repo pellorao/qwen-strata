@@ -34,7 +34,7 @@ v1 Reviewer benchmark（冻结 ARW 760007c、套件材料、评分 r8.x、多模
 
 
 - Strata 0.2.x 不用官方安装程序和 `install.ps1`，继续“标签源码 ZIP + 预编译引擎（cuda13 tar.gz）”，由 `upgrade_release` 核验 feed 与引擎清单的 Ed25519 签名；0.2.2 起工具调用解析与 sm_86 解码开关表行为有变，此后的测量不与 0.1.45 结果直接比较（2026-10-22，Main 与独立审查一致）：[升级报告](reports/v0.2.2/upgrade.md)。
-- Git 分支与本机安装使用约定见 [AGENTS.md](AGENTS.md#git-与安装)（2026-11-17，用户决定）。
+- Git 分支与本机安装使用约定见 [AGENTS.md](AGENTS.md#git-and-installation)（2026-11-17，用户决定）。
 - 新报告路径约定见[本机安装说明](docs/local-installation.md#agent-与额度)（2026-10-30，用户决定）。
 - 只对外提供一个模型：IQ3_XXS（8 维调参结果为默认值，2026-10-11），Q2_0、IQ2_XS 权重保留，默认不再运行或测试，除非用户提出专门针对它们的任务（走部署 `--condition`，结束后普通部署恢复）；维护基线 = 本机唯一对外模型 + 部署默认值，不再单独成文件（B1）（2026-10-19，用户决定 + 独立审查，本机已部署，安全门按新源重跑通过）：[报告](reports/v0.1.45/single-model/summary.md)、[历史工作](docs/work-history.md#只对外一个模型维护基线退役2026-10-19)、[本机调参](docs/calibration/installation.md)。
 - IQ3_XXS 在 Strata v0.2.23（引擎 0.1.70）生产默认配置（方案 A）：`resident-experts=true`、`pool-affinity="auto"`、`pool-workers=0`、`adapt-async=1`，移除 `STRATA_ADAPT_LAG`，保留 `STRATA_ROUTE_PRIOR=1.5`（依据见下条 `routeprior3` 决定）与 `STRATA_ROUTE_TAIL_SKIP=7`（2026-11-26 调参裁决，2026-11-28 升级 v0.2.23 通过 150K `n=3` 与 ARW Spec Readiness 门控）：[调参报告](reports/v0.2.19/tune-4070tis/summary.md)、[v0.2.23 复验报告](reports/v0.2.23/verify-150k-sr.md)。
@@ -42,7 +42,7 @@ v1 Reviewer benchmark（冻结 ARW 760007c、套件材料、评分 r8.x、多模
 - Strata 的智能测量改用固定的 ARW 提交（`config/arw-pin.json`，`tools/arw/`）自带的 `reviewer-capability run`，不再用冻结的 760007c 和 arw_native；启动提示由 Strata 服务端追加，开跑前核对 /health 的加载 SHA；新基线 Spec Readiness 3 实例已跑并已盲裁，最终分 0.459 ± 0.057（n=3，95% 区间 0.317 到 0.602），旧 v1 分数不可直接比（2026-11-22，任务 qwen-strata/arwpin、arwpin-judge）：[报告](reports/arw-pin-sr-baseline/summary.md)。
 - IQ3_XXS 默认档改为 206584／150000（2026-10-14）：经过见[历史工作](docs/work-history.md)「自主模式（2026-10-14 01:58 起，已结束）」。
 - 思考上限三档 low 2048／8192、medium 4096／16384、high 8192／24576，guardian 512／1024（2026-10-12，回滚方案 A）：[历史工作](docs/work-history.md)「Spec Readiness 思考上限诊断」。
-- 托管页面读取在连接时检查域名解析出的每个地址，只放行公网地址；fake-IP 网络（路由器或本机代理把所有域名解析到一段保留网段）需要在安装目录写 `config.local.json` 的 `fetch_allow_networks`（CIDR 列表；不进 Git，部署不覆盖也不删除；Brave key 仍只在 `installation.private.toml`）；放行后经路由器到达的目标只受路由器规则保护，Strata 的检查管不到（2026-11-04，独立审核 Opus high 与 Main 综合，用户决定网段只放安装目录本机文件、不进 Git；审核记录在本机总层 `.tasks/qwen-strata/deploy1104-review.md`，不在本仓库）。
+- 托管页面读取在连接时检查域名解析出的每个地址，只放行公网地址；fake-IP 网络（路由器或本机代理把所有域名解析到一段保留网段）需要在安装目录写 `config.local.json` 的 `fetch_allow_networks`（CIDR 列表；不进 Git，部署不覆盖也不删除；Brave key 源文件仍在 `project.private.toml`，由 `deploy.py` 写入安装目录运行时副本 `installation.private.toml`）；放行后经路由器到达的目标只受路由器规则保护，Strata 的检查管不到（2026-11-04，独立审核 Opus high 与 Main 综合，用户决定网段只放安装目录本机文件、不进 Git；审核记录在本机总层 `.tasks/qwen-strata/deploy1104-review.md`，不在本仓库）。
 - 显存预留 512（2026-10-11）：[调参报告](reports/v0.1.42/iq3_xxs-tuning/vram-reserve/summary.md)。
 - 防循环提醒与检测弃用，只留离线复查（2026-10-11）：[历史工作](docs/work-history.md#2026-10-1011-防循环提醒试跑基线与弃用)。
 - Claude Code 用自写审批 `qwen-approve`，不用内置 auto mode（2026-10-10）：[验收报告](reports/v0.1.40.2/agent-integration-2b/summary.md)。

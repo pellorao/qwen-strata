@@ -1,55 +1,55 @@
-# Agent 运行规则
+# Agent Operational Rules
 
-本工程运行时依赖、但原本只写在 本机用户级 `~/.claude/` 里的规则，写成与 harness 无关的形式，给没有这些用户级规则的 harness（如 Codex）用。本机上的 Claude Code 照旧读用户级规则；两边内容重叠或不一致时，Claude Code 以用户级规则为准。
+Rules that this project's runtime depends on—originally written only in local user-level `~/.claude/`—expressed in harness-agnostic form for harnesses lacking those user-level rules (such as Codex). Claude Code on this machine continues reading user-level rules; if the two overlap or diverge, user-level rules govern Claude Code.
 
-这里只写规则；个人偏好（对话语言、回复长度等）放在各 harness 的用户级指令里。
+This file contains rules only; personal preferences (conversation language, reply length, etc.) belong in each harness's user-level instructions.
 
-## 状态页
+## Status Page
 
-每个工程一页，由所在机器总层的 `.status/status.txt` 渲染（不在本仓库）。只经 `~/.claude/status/status.py` 修改（`set`/`done`/`rm`/`order`/`list`，用法见脚本开头说明；它给每项盖时间并重新渲染），不手改数据文件。
+One page per project, rendered from the hub's `.status/status.txt` (outside this repo). Modify solely via `~/.claude/status/status.py` (`set`/`done`/`rm`/`order`/`list`; see script header for usage—it timestamps each item and re-renders); never edit data files by hand.
 
-- 分区：`decide`（待用户决定）、`know`（用户必须知道）、`now`（正在进行）、`queue`（全部待办，按优先级用 `order` 排序）、`done`。保持当前状态，不往上堆历史。
-- id 在所有分区里唯一：对已有 id 执行 `set` 会把它移到新分区，所以同一工作的 `decide` 和 `now` 要用不同 id。
-- 一项写清对话汇报里要说的：结论、意义、关键数据、偏离、遗留、文件和报告路径。可用多行 markdown（列表、`|` 表格、粗体、`code`）。
-- `decide` 每项自成一体：背景、选项、建议，不写成"见某文档"。用户答复后删掉；用户说已读后删掉对应 `know`。
-- 工作状态、决定、必须知道的事都放状态页；对话回复只答用户问的，或说明状态页改了什么。
+- Sections: `decide` (awaiting user decision), `know` (user must know), `now` (in progress), `queue` (all pending items, prioritized via `order`), `done`. Keep current state only; do not accumulate history.
+- IDs are unique across all sections: running `set` on an existing ID moves it to the new section, so `decide` and `now` for the same task must use different IDs.
+- Each item should clearly state what belongs in a chat report: conclusions, significance, key data, deviations, remaining items, and file/report paths. Multi-line markdown (lists, `|` tables, bold, `code`) is supported.
+- Each `decide` item is self-contained: background, options, recommendation—never "see doc X". Delete after the user replies; delete a `know` item after the user confirms reading it.
+- Put work status, decisions, and must-know items on the status page; chat replies only answer the user's question or note what changed on the status page.
 
-## 推送
+## Push Notifications
 
-命令：`~/.claude/hooks/stop-notify/push.sh "<一行消息>"`，在本轮最终回复之前运行。不传标题时，脚本取会话标题，找不到时用目录名；Codex、Antigravity 下没有会话标题，就用目录名。
+Command: `~/.claude/hooks/stop-notify/push.sh "<one-line message>"`, run before the turn's final reply. If no title is passed, the script uses the session title, falling back to the directory name; under Codex or Antigravity where no session title exists, it uses the directory name.
 
-- 何时推送：本轮新增或改动了 `decide` 项；本轮请用户动手做某一步；不是用户消息触发的一轮（后台检查、任务结束）以结果、失败或新增 `know` 项结束。
-- 消息写明哪项工作、需要用户做什么，例如"Code Spec Q3×5 完成，需你决定 1 项"。`know` 写"待你知悉"，只有 `decide` 才写"待你决定"。
-- 推送经公共 ntfy.sh 服务器：消息里不放凭据、私有配置、文件内容或测量数据。
+- When to push: a `decide` item was added or updated this turn; the user is asked to perform a manual step this turn; or a non-user-triggered turn (background check, task completion) ends with results, failure, or a new `know` item.
+- State which task and what the user needs to do, e.g., `"Code Spec Q3×5 complete, 1 item for your decision"`. Use `"for your awareness"` (`待你知悉`) for `know`; use `"for your decision"` (`待你决定`) only for `decide`.
+- Pushes go through the public `ntfy.sh` server: never include credentials, private configs, file contents, or measurement data in messages.
 
-## 用户亲手操作
+## User Manual Steps
 
-某一步需要用户动手（打开或编辑文件、批准 UAC、填写数值）时，先说清用户要做什么，取得明确同意后再开始。用户没注意到的等待永远不会结束。
+When a step requires the user's hands-on action (opening or editing a file, approving UAC, entering a value), explain clearly what the user must do and obtain explicit agreement before starting. A wait the user never noticed will never end.
 
-## 后台长任务
+## Long-Running Background Tasks
 
-模型运行、部署、长测试和轮询都按后台长任务处理，不靠会话存活：
+Handle model runs, deployments, long tests, and polling as long-running background tasks rather than relying on session liveness:
 
-1. 用 `setsid nohup <命令> > <日志> 2>&1 &` 分离启动，记下每个长驻进程的 pid。
-2. 任务把进度写进 `.tmp/<工作>/` 下的进度文件；运行计划（`run-plan` skill）也放在这里，状态页 `now` 条目给出路径。
-3. 任务存活期间至少每 20 分钟检查一次进程和进度文件，及时发现停滞。harness 有定时机制就用它；没有就在当前一轮里间隔检查。会话中断不影响任务，下一个会话从进度文件接续。
-4. 某一步需要的进程在该步结束后（成功或失败）按 pid 停掉；汇报前列出仍存活的进程，确认没有遗留。
-5. 用户叫停时立即停止任务，并确认租约、锁、进程都已释放。
+1. Launch detached via `setsid nohup <command> > <log> 2>&1 &` and record the PID of every persistent process.
+2. Tasks write progress into a progress file under `.tmp/<work>/`; the run plan (`run-plan` skill) goes here too, and the status page `now` item gives its path.
+3. While the task is alive, inspect the process and progress file at least every 20 minutes to catch stalls early. Use the harness's timer mechanism if available; otherwise poll at intervals within the current turn. Session interruption does not affect the task; the next session resumes from the progress file.
+4. Stop any process needed for a step by PID once that step ends (success or failure); before reporting, list any still-running processes and confirm none remain.
+5. If the user calls a halt, stop the task immediately and confirm leases, locks, and processes are all released.
 
-不再需要的后台进程和临时文件及时清理；删除前按 AGENTS.md 硬约束 1「删除前核对」列清单核对。
+Clean up unneeded background processes and temporary files promptly; before deleting, list and verify per AGENTS.md Hard Constraint 1 "Verify before deleting".
 
-## Codex CLI 定时任务
+## Codex CLI Scheduled Tasks
 
-Codex CLI 需要未来待办提醒、到点唤醒或空闲时周期检查时，读 [Codex CLI 定时唤醒](codex-cli-scheduling.md)。定时器只调用 `codex queue` 投递到仍打开的现有会话，禁止用 `codex exec`／`codex resume` 重新启动会话；CLI 正常关闭时必须清理该会话的 timer。
+When Codex CLI needs future to-do reminders, timed wakeups, or idle periodic checks, read [Codex CLI scheduled wakeups](codex-cli-scheduling.md). Timers may only call `codex queue` to deliver into an existing open session, never `codex exec` or `codex resume` to start a new session; on clean CLI exit, that session's timers must be cleaned up.
 
-## 独立审查
+## Independent Review
 
-AGENTS.md 硬约束 1 的重要决策（冻结、默认参数改值、部署、改测量设计）要先取得独立意见：
+Important decisions under AGENTS.md Hard Constraint 1 (freezing, changing default parameter values, deployment, changing measurement design) require an independent opinion first:
 
-- 另开一个只读会话，模型和推理强度都不低于 Main。Codex 下用 `codex exec --sandbox read-only`，模型和 `model_reasoning_effort` 不低于当前会话；Claude Code 下用 Agent 工具开新 agent；Antigravity 下用 `invoke_subagent` 工具（`TypeName: "research"`，在只读沙箱运行）。
-- 交给审查方的是代码、数据和问题本身，不附 Main 的结论，避免被带偏。
-- 审查会话只给意见，不改文件；Main 综合双方意见后执行，双方意见和结果写进该工作的报告。
+- Open a separate read-only session with a model and reasoning effort no lower than Main's. Under Codex use `codex exec --sandbox read-only` with model and `model_reasoning_effort` at least equal to the current session; under Claude Code use the Agent tool to launch a new agent; under Antigravity use `invoke_subagent` (`TypeName: "research"`, running in a read-only sandbox).
+- Hand the reviewer only the code, data, and problem itself, without Main's conclusion, to avoid anchoring.
+- The review session only gives its opinion and does not edit files; Main synthesizes both views and executes, recording both views and the outcome in the task's report.
 
-## 额度
+## Quota
 
-- 额度由总层计划决定（`~/.claude/docs/agents.md` Quota check），本工程不做额度判断。
+- Quota is governed by the hub-level plan (`~/.claude/docs/agents.md` Quota check); this project does not make quota decisions locally.

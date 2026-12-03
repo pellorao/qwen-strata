@@ -10,7 +10,7 @@ RTX 4070 Ti SUPER 16 GB（sm_89，240 W）、i9-14900K（24C/32T）、64 GB RAM�
 - 对外模型与方案 A 生产参数权威定义见 [config/installation.json](../config/installation.json) 与 [README 现行决定](../README.md#现行决定)（2026-11-26 在 v0.2.19 调参后采纳方案 A，现已随上条升级至 `v0.2.23` / `0.1.70` 并完成 150K 复验，见[调参报告](../reports/v0.2.19/tune-4070tis/summary.md)与[v0.2.23 复验报告](../reports/v0.2.23/verify-150k-sr.md)；非对外量化权重的保留与禁用规则见 [README 现行决定](../README.md#现行决定)）。
 - 路由先验 `STRATA_ROUTE_PRIOR=1.5` 位于部署 `model_environment`，出现质量问题删该键即可回退。
 - 路由尾部跳过 `STRATA_ROUTE_TAIL_SKIP=7` 显式钉在部署 `model_environment`（Strata 0.2.17 起上游默认关，不钉会变成 0；2026-11-22 arwtune 盲裁保留 7，[报告](../reports/arwtune/summary.md)）。
-- 安装路径、`frontend_url` 与 WSL 路由回退约定见 [AGENTS.md](../AGENTS.md#git-与安装)。
+- 安装路径、`frontend_url` 与 WSL 路由回退约定见 [AGENTS.md](../AGENTS.md#git-and-installation)。
 
 具体参数与证据入口：
 
