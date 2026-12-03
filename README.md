@@ -10,7 +10,7 @@ agent 规则见 [AGENTS.md](AGENTS.md)。
 |---|---|
 | RTX 4070 Ti SUPER 16 GB（sm_89，240 W），i9-14900K（24C/32T），64 GB RAM | [本机安装说明](docs/local-installation.md) |
 
-版本、参数和待办在[本机安装说明](docs/local-installation.md)及本地状态页维护。
+版本和参数在[本机安装说明](docs/local-installation.md)维护；当前待办在所在机器的状态页维护。
 
 ## 文档
 
@@ -42,7 +42,7 @@ v1 Reviewer benchmark（冻结 ARW 760007c、套件材料、评分 r8.x、多模
 - Strata 的智能测量改用固定的 ARW 提交（`config/arw-pin.json`，`tools/arw/`）自带的 `reviewer-capability run`，不再用冻结的 760007c 和 arw_native；启动提示由 Strata 服务端追加，开跑前核对 /health 的加载 SHA；新基线 Spec Readiness 3 实例已跑并已盲裁，最终分 0.459 ± 0.057（n=3，95% 区间 0.317 到 0.602），旧 v1 分数不可直接比（2026-11-22，任务 qwen-strata/arwpin、arwpin-judge）：[报告](reports/arw-pin-sr-baseline/summary.md)。
 - IQ3_XXS 默认档改为 206584／150000（2026-10-14）：经过见[历史工作](docs/work-history.md)「自主模式（2026-10-14 01:58 起，已结束）」。
 - 思考上限三档 low 2048／8192、medium 4096／16384、high 8192／24576，guardian 512／1024（2026-10-12，回滚方案 A）：[历史工作](docs/work-history.md)「Spec Readiness 思考上限诊断」。
-- 托管页面读取在连接时检查域名解析出的每个地址，只放行公网地址；fake-IP 网络（路由器或本机代理把所有域名解析到一段保留网段）需要在安装目录写 `config.local.json` 的 `fetch_allow_networks`（CIDR 列表；不进 Git，部署不覆盖也不删除；Brave key 源文件仍在 `project.private.toml`，由 `deploy.py` 写入安装目录运行时副本 `installation.private.toml`）；放行后经路由器到达的目标只受路由器规则保护，Strata 的检查管不到（2026-11-04，独立审核 Opus high 与 Main 综合，用户决定网段只放安装目录本机文件、不进 Git；审核记录在本机总层 `.tasks/qwen-strata/deploy1104-review.md`，不在本仓库）。
+- 托管页面读取在连接时检查域名解析出的每个地址，只放行公网地址；fake-IP 网络（路由器或本机代理把所有域名解析到一段保留网段）需要在安装目录写 `config.local.json` 的 `fetch_allow_networks`（CIDR 列表；不进 Git，部署不覆盖也不删除）；放行后经路由器到达的目标只受路由器规则保护，Strata 的检查管不到（2026-11-04，独立审核 Opus high 与 Main 综合，用户决定网段只放安装目录本机文件、不进 Git；审核记录在本机总层 `.tasks/strata/deploy1104-review.md`，不在本仓库）。
 - 显存预留 512（2026-10-11）：[调参报告](reports/v0.1.42/iq3_xxs-tuning/vram-reserve/summary.md)。
 - 防循环提醒与检测弃用，只留离线复查（2026-10-11）：[历史工作](docs/work-history.md#2026-10-1011-防循环提醒试跑基线与弃用)。
 - Claude Code 用自写审批 `qwen-approve`，不用内置 auto mode（2026-10-10）：[验收报告](reports/v0.1.40.2/agent-integration-2b/summary.md)。
