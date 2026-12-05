@@ -371,5 +371,51 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Unsafe archive member'):self.run_upgrade()
         self.assert_untouched(before)
 
+    def write_shape_engine(self):
+        """A second package, the q4_lite shape engine, bound into the metadata and the signed feed."""
+        files={'strata.exe':b'shape strata','strata-q4-lite.exe':b'q4 host',
+               'BUILD.json':json.dumps({'version':'0.1.48','archs':[75,86,89,120]}).encode()}
+        archs=self.metadata['engine_package']['archs']
+        manifest={'schema_version':2,'id':'strata-q4-lite','name':'strata-q4-lite','version':'0.1.48','platform':'windows-x86_64',
+            'backend':'cuda','archs':archs,'build_id':'def+cuda13.0','entrypoint':'strata.exe','shape':'q4_lite',
+            'files':[{'path':n,'sha256':digest(d),'bytes':len(d)} for n,d in files.items()]}
+        manifest['signature']=signature(upgrade_release.manifest_payload(manifest))
+        manifest_bytes=json.dumps(manifest).encode()
+        name='strata-q4-lite-0.1.48-windows-x86_64-cuda-cuda13.tar.gz';self.shape=self.folder/name
+        with tarfile.open(self.shape,'w:gz') as t:
+            for member,data in [*files.items(),('engine-component.json',manifest_bytes)]:
+                info=tarfile.TarInfo(member);info.size=len(data);t.addfile(info,io.BytesIO(data))
+        data=self.shape.read_bytes()
+        package={'url':'https://example.invalid/'+name,'version':'0.1.48','build_id':'def+cuda13.0','archs':archs,'shape':'q4_lite',
+                 'size':len(data),'sha256':digest(data),'manifest_sha256':digest(manifest_bytes)}
+        self.metadata['shape_package']=package
+        self.metadata['release']['assets'].append({'name':name,'size':len(data),'digest':'sha256:'+digest(data)})
+        feed=json.dumps({'engine':{'packages':[self.metadata['engine_package']]},'shape_engines':{'packages':[package]}}).encode()
+        self.feed.write_bytes(feed);Path(str(self.feed)+'.sig').write_text(json.dumps(signature(feed)))
+        self.metadata['release']['assets'][1].update(size=len(feed),digest='sha256:'+digest(feed))
+
+    def test_shape_engine_is_installed_beside_the_engine_and_rolls_back(self):
+        self.write_shape_engine()
+        (self.root/'runtime/Strata/shape_engines/q4_lite').mkdir(parents=True);(self.root/'runtime/Strata/shape_engines/q4_lite/stale.dll').write_text('old')
+        result=upgrade_release.upgrade(self.root,self.metadata,self.source,self.engine,self.feed,cuda_arch=86,shape_archive=self.shape)
+        folder=self.root/'runtime/Strata/shape_engines/q4_lite'
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),['BUILD.json','engine-component.json','strata-q4-lite.exe','strata.exe'])
+        self.assertEqual((self.root/'runtime/Strata/engine/strata.exe').read_bytes(),b'new engine')
+        self.assertEqual(json.loads((self.root/'config/installed-release.json').read_text())['shape_engines'],{'q4_lite':'0.1.48'})
+        self.assertEqual(result['shape_engine']['build_id'],'def+cuda13.0')
+        self.assertIn('runtime/Strata/shape_engines/q4_lite/stale.dll',result['removed_upstream_files'])
+        upgrade_release.rollback(self.root,Path(result['backup']))
+        self.assertTrue((folder/'stale.dll').exists());self.assertFalse((folder/'strata-q4-lite.exe').exists())
+
+    def test_shape_package_must_come_with_its_archive_and_feed_entry(self):
+        self.write_shape_engine();before=self.snapshot()
+        with self.assertRaisesRegex(RuntimeError,'come together'):self.run_upgrade()
+        feed=json.dumps({'engine':{'packages':[self.metadata['engine_package']]},'shape_engines':{'packages':[]}}).encode()
+        self.feed.write_bytes(feed);Path(str(self.feed)+'.sig').write_text(json.dumps(signature(feed)))
+        self.metadata['release']['assets'][1].update(size=len(feed),digest='sha256:'+digest(feed))
+        with self.assertRaisesRegex(RuntimeError,'Shape engine package differs'):
+            upgrade_release.upgrade(self.root,self.metadata,self.source,self.engine,self.feed,cuda_arch=86,shape_archive=self.shape)
+        self.assert_untouched(before)
+
 
 if __name__=='__main__':unittest.main()

@@ -114,4 +114,11 @@ class MeasurementHostTests(unittest.TestCase):
         self.assertEqual(receipt['resident_model'],'qwen3.8-flash-next-iq3_xxs')
         self.assertNotIn('model_started',receipt)
 
+    def test_qwen4_profile_sha256_is_none_without_expert_profile_and_engine_parts_include_q4_lite(self):
+        from src.model_process import ENGINE_EXE_PARTS
+        self.assertIn('shape_engines/q4_lite/strata-q4-lite.exe', ENGINE_EXE_PARTS)
+        host = self.remote()
+        with patch.object(host, 'configuration', return_value={'args': ['--model', 'u.strata', '--max-ctx', '206584']}):
+            self.assertIsNone(host.profile_sha256('QWEN4_ULTRA'))
+
 if __name__=='__main__':unittest.main()

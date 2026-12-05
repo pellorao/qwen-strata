@@ -14,6 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = 'runtime/Strata/engine/'
+SHAPES = 'runtime/Strata/shape_engines/'  # one folder per model shape (q4_lite: Qwen4-35B-A3B), each a whole engine package
 MANIFEST = 'engine-component.json'
 CHUNK = 1 << 20
 FEED = 'strata-feed.json'
@@ -93,8 +94,8 @@ def verify_signature(payload, signature, keys):
     return signature['key_id']
 
 
-def verify_feed(feed, release, package):
-    """The signed release feed must carry exactly the engine package entry the metadata names."""
+def verify_feed(feed, release, package, shape_package=None):
+    """The signed release feed must carry exactly the engine (and shape engine) package entries the metadata names."""
     asset = next(a for a in release['assets'] if a['name'] == FEED)
     payload = feed.read_bytes()
     if asset['digest'] != 'sha256:' + hashlib.sha256(payload).hexdigest() or asset['size'] != len(payload):
@@ -104,6 +105,10 @@ def verify_feed(feed, release, package):
     entries = [p for p in json.loads(payload)['engine']['packages'] if p.get('url') == package['url']]
     if entries != [package]:
         raise RuntimeError('Engine package differs from the signed release feed')
+    if shape_package:
+        entries = [p for p in json.loads(payload)['shape_engines']['packages'] if p.get('url') == shape_package['url']]
+        if entries != [shape_package]:
+            raise RuntimeError('Shape engine package differs from the signed release feed')
     return key_id
 
 
@@ -125,7 +130,7 @@ def engine_files(engine):
             yield member(info.name), info, archive
 
 
-def read_engine(engine, package, version, cuda_arch):
+def read_engine(engine, package, version, cuda_arch, shape=None):
     """Check every file against engine-component.json, whose SHA must equal the release feed's manifest_sha256."""
     seen, manifest_bytes, build = {}, None, None
     for name, info, archive in engine_files(engine):
@@ -150,8 +155,9 @@ def read_engine(engine, package, version, cuda_arch):
     files = {member(f['path']): {'sha256': f['sha256'], 'bytes': f['bytes']} for f in manifest['files']}
     if len(files) != len(manifest['files']) or MANIFEST in files or 'strata.exe' not in files:
         raise RuntimeError('Engine manifest lists duplicate or reserved paths')
-    expected = {'id': 'strata-engine', 'version': version, 'platform': 'windows-x86_64', 'backend': 'cuda',
-                'entrypoint': 'strata.exe', 'build_id': package['build_id'], 'archs': package['archs']}
+    expected = {'id': 'strata-' + shape.replace('_', '-') if shape else 'strata-engine', 'version': version, 'platform': 'windows-x86_64', 'backend': 'cuda',
+                'entrypoint': 'strata.exe', 'build_id': package['build_id'], 'archs': package['archs'],
+                **({'shape': shape} if shape else {})}
     if any(manifest.get(k) != v for k, v in expected.items()) or set(seen) != set(files) | {MANIFEST}:
         raise RuntimeError('Engine manifest does not match the release feed or the archive members')
     if any(seen[n] != files[n] for n in files):
@@ -165,7 +171,7 @@ def read_engine(engine, package, version, cuda_arch):
 
 # Under runtime/Strata only the source files come from a release; these are the virtualenv, the engine package
 # (replaced as a whole below) and interpreter caches, which a layout change must not sweep.
-LOCAL_DIRS = {'.venv', 'engine', '__pycache__'}
+LOCAL_DIRS = {'.venv', 'engine', 'shape_engines', '__pycache__'}
 
 
 def old_layout_files(folder, root):
@@ -177,16 +183,23 @@ def old_layout_files(folder, root):
     return found
 
 
-def upgrade(root, metadata, source, engine, feed, cuda_arch=89):
-    release, package = metadata['release'], metadata['engine_package']
-    feed_key = verify_feed(feed, release, package)
+def upgrade(root, metadata, source, engine, feed, cuda_arch=89, shape_archive=None):
+    """`shape_archive` is the tar.gz of metadata['shape_package'] (a feed shape_engines entry), installed whole under SHAPES."""
+    release, package, shape_package = metadata['release'], metadata['engine_package'], metadata.get('shape_package')
+    if bool(shape_package) != bool(shape_archive):
+        raise RuntimeError('The shape engine package and its archive come together')
+    feed_key = verify_feed(feed, release, package, shape_package)
     version, commit = release['tag_name'].removeprefix('v'), metadata['commit']
     engine_version = package['version']
     # Since v0.2.15 the feed names an engine reused from an earlier release by full URL; the asset is its file name.
-    asset = next(a for a in release['assets'] if a['name'] == package['url'].rsplit('/', 1)[-1])
-    if (asset['size'] != package['size'] or asset['digest'] != 'sha256:' + package['sha256']
-            or engine.stat().st_size != asset['size'] or sha(engine) != package['sha256']):
-        raise RuntimeError('Engine differs from the official release size or SHA256')
+    installs = [(ENGINE, engine, package, None)]
+    if shape_package:
+        installs.append((SHAPES + shape_package['shape'] + '/', shape_archive, shape_package, shape_package['shape']))
+    for _, archive_path, entry, _ in installs:
+        asset = next(a for a in release['assets'] if a['name'] == entry['url'].rsplit('/', 1)[-1])
+        if (asset['size'] != entry['size'] or asset['digest'] != 'sha256:' + entry['sha256']
+                or archive_path.stat().st_size != asset['size'] or sha(archive_path) != entry['sha256']):
+            raise RuntimeError('Engine differs from the official release size or SHA256')
     if not (root / 'config/installed-release.json').is_file():
         raise RuntimeError('An existing installation is required')
     writes = {}
@@ -239,10 +252,17 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89):
     if not re.search(r'\bVERSION\s+' + re.escape(cmake_version) + r'(?:\s|\)|$)',
                      (cmake or writes['runtime/Strata/CMakeLists.txt'][0]).decode()):
         raise RuntimeError('Source version does not match the engine version')
-    engine_digests, build, manifest = read_engine(engine, package, engine_version, cuda_arch)
-    for name, entry in engine_digests.items():
-        writes[ENGINE + name] = (None, entry['sha256'])
-    data = (json.dumps({'version': version, 'commit': commit, 'engine_version': engine_version}, indent=2) + '\n').encode()
+    builds = []
+    for folder, archive_path, entry, shape in installs:
+        digests, build, manifest = read_engine(archive_path, entry, entry['version'], cuda_arch, shape)
+        builds.append((build, manifest))
+        for name, item in digests.items():
+            writes[folder + name] = (None, item['sha256'])
+    build, manifest = builds[0]
+    record = {'version': version, 'commit': commit, 'engine_version': engine_version}
+    if shape_package:
+        record['shape_engines'] = {shape_package['shape']: shape_package['version']}
+    data = (json.dumps(record, indent=2) + '\n').encode()
     writes['config/installed-release.json'] = (data, hashlib.sha256(data).hexdigest())
     # The installation is on a case-insensitive Windows volume: a path differing only in case is the written file.
     written = {r.lower() for r in writes}
@@ -256,12 +276,12 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89):
     if has_terminal_layout and (root / 'runtime/Strata/CMakeLists.txt').is_file():
         removals |= {r for r in old_layout_files(root / 'runtime/Strata', root) if r.lower() not in written}
     # The engine folder holds exactly the package, so no stale DLL from an earlier package is loaded beside it.
-    engine_dir = root / ENGINE
-    if engine_dir.is_dir():
-        for path in engine_dir.rglob('*'):
-            relative = path.relative_to(root).as_posix()
-            if not path.is_dir() and relative.lower() not in written:
-                removals.add(relative)
+    for folder, _, _, _ in installs:
+        if (root / folder).is_dir():
+            for path in (root / folder).rglob('*'):
+                relative = path.relative_to(root).as_posix()
+                if not path.is_dir() and relative.lower() not in written:
+                    removals.add(relative)
     unchanged = {r for r, (_, digest) in writes.items() if (root / r).is_file() and sha(root / r) == digest}
     writes = {r: v for r, v in writes.items() if r not in unchanged}
     backup = ROOT / '.tmp/maintenance-backups' / ('release-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
@@ -281,10 +301,10 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89):
         for relative, (data, digest) in writes.items():
             if data is not None:
                 atomic(root / relative, data)
-        if any(r.startswith(ENGINE) for r in writes):
-            for name, info, archive in engine_files(engine):
-                if ENGINE + name in writes:
-                    atomic(root / ENGINE / name, archive.extractfile(info))
+        for folder, archive_path, _, _ in installs:
+            for name, info, archive in engine_files(archive_path):
+                if folder + name in writes:
+                    atomic(root / folder / name, archive.extractfile(info))
         for relative, (_, digest) in writes.items():
             if sha(root / relative) != digest:
                 raise RuntimeError('Installed hash mismatch: ' + relative)
@@ -302,6 +322,10 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89):
               'engine_manifest_sha256': package['manifest_sha256'], 'engine_build_id': manifest['build_id'],
               'feed_sha256': sha(feed), 'signatures_verified': {'feed': feed_key, 'engine_manifest': manifest['signature']['key_id']},
               'engine_build': build, 'backup': str(backup),
+              **({'shape_engine': {'shape': shape_package['shape'], 'version': shape_package['version'],
+                                   'archive_sha256': shape_package['sha256'], 'manifest_sha256': shape_package['manifest_sha256'],
+                                   'build_id': builds[1][1]['build_id'], 'build': builds[1][0],
+                                   'manifest_signature': builds[1][1]['signature']['key_id']}} if shape_package else {}),
               'written_sha256': {r: d for r, (_, d) in writes.items()}, 'unchanged_files': len(unchanged),
               'removed_upstream_files': sorted(removals),
               'model_weights_modified': False, 'model_configuration_modified': False,
@@ -316,6 +340,7 @@ def main():
     parser.add_argument('--metadata', type=Path)
     parser.add_argument('--source', type=Path)
     parser.add_argument('--engine', type=Path)
+    parser.add_argument('--shape-engine', type=Path, help='tar.gz of the metadata shape_package (a feed shape_engines entry)')
     parser.add_argument('--feed', type=Path, help='strata-feed.json of the release; its .sig must sit beside it')
     parser.add_argument('--rollback', type=Path)
     parser.add_argument('--output', type=Path, required=True)
@@ -328,7 +353,7 @@ def main():
     with maintenance(host['frontend_url']):
         result = rollback(root, args.rollback) if args.rollback else upgrade(
             root, json.loads(args.metadata.read_text()), args.source, args.engine, args.feed,
-            cuda_arch=host['cuda_arch'])
+            cuda_arch=host['cuda_arch'], shape_archive=args.shape_engine)
     atomic(args.output, (json.dumps(result, indent=2) + '\n').encode())
     print(json.dumps({k: v for k, v in result.items() if k not in ('written_sha256', 'removed_upstream_files')}
                      | {'removed_upstream_count': len(result.get('removed_upstream_files', []))}, indent=2))

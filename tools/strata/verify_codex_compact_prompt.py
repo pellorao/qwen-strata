@@ -17,6 +17,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 from tools.metrics.prompt_policy import NATIVE_COMPACT_VERSION
+from src.model_process import model_slug
 from tools.ops.deployment_source import MODELS, published_tier, served_model
 from tools.strata.native_cli_binding import CODEX
 from tools.safety.scripted_responses import scripted_stream
@@ -159,7 +160,7 @@ class Client:
 
 def run(folder, model='IQ3_XXS'):
     folder = folder.resolve()
-    slug, tier = 'qwen3.8-flash-next-' + model.lower(), published_tier(model)
+    slug, tier = model_slug(model), published_tier(model)
     folder.mkdir(parents=True, exist_ok=False)
     workspace = folder / 'workspace'
     workspace.mkdir()

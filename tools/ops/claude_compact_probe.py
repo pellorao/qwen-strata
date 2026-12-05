@@ -33,11 +33,11 @@ import tempfile
 import threading
 import time
 
+from src.model_process import MODELS, model_slug
 from tools.ops.deployment_source import published_tier
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT = ROOT / 'scripts/wsl/qwen-agent'
-MODELS = {'Q2_0': 'q2_0', 'IQ2_XS': 'iq2_xs', 'IQ3_XXS': 'iq3_xxs'}
 STEP = 100  # tokens either side of the threshold in the default grid
 # Claude Code's own compaction instruction; a request carrying it is the summary call.
 MARKER = 'Your task is to create a detailed summary of the conversation so far'
@@ -229,7 +229,7 @@ def run(out, model='IQ3_XXS', effort='high', claimed=None, ways=('two-turn', 'mi
     if claimed is None:
         point = tier['auto_compact_token_limit'] if blocking_override else blocking_limit(tier['context_window'])
         claimed = [point - STEP, point + STEP]
-    slug = slug or 'qwen3.8-flash-next-' + MODELS[model]
+    slug = slug or model_slug(model)
     cells = []
     for r in range(1, repeat + 1):
         for way in ways:

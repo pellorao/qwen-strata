@@ -70,8 +70,10 @@ def verify_effect(log, environment_rows, condition, configuration, checks, servi
         expected = (True if flag in args else None) if key in BOOL_FLAGS else (args[args.index(flag) + 1] if flag in args else None)
         if flags.get(flag) != expected:
             problems.append(f'{flag}: engine ran with {flags.get(flag)!r}, condition deploys {expected!r}')
-    if checks.get('context_window') is not None and flags.get('--max-context') != str(checks['context_window']):
-        problems.append(f"--max-context: engine ran with {flags.get('--max-context')!r}, "
+    actual_ctx = flags.get('--max-context') or flags.get('--max-ctx')
+    if checks.get('context_window') is not None and actual_ctx != str(checks['context_window']):
+        ctx_key = '--max-ctx' if '--max-ctx' in flags else '--max-context'
+        problems.append(f"{ctx_key}: engine ran with {actual_ctx!r}, "
                         f"the slot selects tier {checks['context_window']}")
     installed = configuration.get('request_defaults', {})
     for key, value in condition.get('request_defaults', {}).items():

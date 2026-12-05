@@ -23,8 +23,8 @@ import time
 import urllib.request
 
 from tools.arw import pin as arw_pin
+from src.model_process import model_slug
 from tools.ops.deployment_source import frontend_base, served_model, wsl_gateway
-from tools.ops.model_catalog import MODELS
 from tools.ops.measurement_host import MeasurementHost
 from src.startup_instructions import startup_prompt_bytes
 
@@ -147,7 +147,7 @@ def init(work, context_window=None):
 
 def model_id():
     """ARW model id (catalog slug) of the one model the installation serves."""
-    return 'qwen3.8-flash-next-' + MODELS[served_model()]
+    return model_slug(served_model())
 
 
 def settings(model=None, effort=EFFORT):

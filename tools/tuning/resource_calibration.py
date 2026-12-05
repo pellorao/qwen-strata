@@ -222,11 +222,11 @@ def kv_facts(log):
 DISK_READS='''import json,sys,os
 from pathlib import Path
 import psutil
-expected=os.path.normcase(str(Path(sys.argv[1])/'runtime/Strata/engine/strata.exe'))
+expected={os.path.normcase(str(Path(sys.argv[1])/'runtime/Strata'/part)) for part in ('engine/strata.exe','shape_engines/q4_lite/strata-q4-lite.exe','shape_engines/q4_lite/strata.exe')}
 disks=psutil.disk_io_counters(perdisk=True)
 process=None
 for p in psutil.process_iter(['pid','exe']):
- if os.path.normcase(p.info['exe'] or '')==expected:
+ if os.path.normcase(p.info['exe'] or '') in expected:
   try:process=p.io_counters().read_bytes
   except psutil.Error:pass
 print(json.dumps({'system_read_bytes':sum(d.read_bytes for d in disks.values()),'process_read_bytes':process}))
@@ -293,7 +293,8 @@ def run_case(host,plan,workload,job,folder):
                 save(folder/'start-status.json',{'status':status['status'],'max_context':health.get('max_context'),
                     'model_pid':status.get('model_pid'),'startup_instructions':startup})
                 # a plan may select a longer capacity through the engine override; the default stays the 156584 tier
-                if health.get('max_context')!=int(options['engine_overrides'].get('max-context',156584)):
+                expected_ctx=options.get('context_window',options['engine_overrides'].get('max-context',options['engine_overrides'].get('max-ctx',156584)))
+                if health.get('max_context')!=int(expected_ctx):
                     raise RuntimeError('Actual capacity or startup policy differs')
                 verify_loaded_startup(startup,plan['prompt_binding']['startup_sha256'])
                 if job.get('environment'):
@@ -405,8 +406,8 @@ def run(plan_path,workload_path,out,resume=False):
     plan,workload=frozen_inputs(plan_path,workload_path);out=Path(out);out.mkdir(parents=True,exist_ok=resume)
     progress_path=out/'progress.json'
     progress=json.loads(progress_path.read_text())if resume else{'status':'running','started_at':time.time(),'rows':[],'attempts':[]}
-    host=MeasurementHost();save(out/'source-verification.json',host.verify_sources())
-    if host.profile_sha256(plan['baseline']['start_options']['model'])!=plan['default_profile_sha256_verified']:raise RuntimeError('Default profile changed')
+    host=MeasurementHost(condition=plan.get('deployment_condition'));save(out/'source-verification.json',host.verify_sources())
+    if host.profile_sha256(plan['baseline']['start_options']['model'])!=plan.get('default_profile_sha256_verified'):raise RuntimeError('Default profile changed')
     for job in experiment_schedule(plan):
         label=job['label']
         if any(r['label']==label and r['status']=='closed-valid-observation'for r in progress['rows']):continue

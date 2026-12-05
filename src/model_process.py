@@ -17,14 +17,47 @@ LOAD_TIMEOUT = 600
 
 # Engine flags a caller may override. Values are only type-checked: which values
 # are measured is decided by the approved run proposal, not by this list.
+ENGINE_EXE_PARTS = (
+    'engine/strata.exe',
+    'shape_engines/q4_lite/strata-q4-lite.exe',
+    'shape_engines/q4_lite/strata.exe',
+)
+LEGACY_MODELS = ('Q2_0', 'IQ2_XS', 'IQ3_XXS')
+QWEN4_MODELS = ('QWEN4_ULTRA', 'QWEN4_BALANCED', 'QWEN4_COMPACT')
+MODELS = LEGACY_MODELS + QWEN4_MODELS
+MODEL_SLUGS = {model: 'qwen3.8-flash-next-' + model.lower() for model in LEGACY_MODELS} | {
+    'QWEN4_ULTRA': 'qwen4-35b-a3b-ultra',
+    'QWEN4_BALANCED': 'qwen4-35b-a3b-balanced',
+    'QWEN4_COMPACT': 'qwen4-35b-a3b-compact',
+}
+SLUG_MODELS = {slug: model for model, slug in MODEL_SLUGS.items()}
+
+
+def model_slug(model):
+    return MODEL_SLUGS[model]
+
+
+def slug_model(slug):
+    return SLUG_MODELS.get(slug)
+
+
+def context_flag(args):
+    return '--max-ctx' if '--max-ctx' in args else '--max-context'
+
+
+def engine_exe_paths(strata_root=None):
+    base = RUNTIME if strata_root is None else Path(strata_root)
+    return [os.path.normcase(str(base / part)) for part in ENGINE_EXE_PARTS]
+
+
 VALUE_FLAGS = {
-    'max-context', 'prefill', 'kv', 'kv-resident', 'pool-workers', 'pool-affinity', 'pcie-frac',
-    'pcie-mode', 'spec', 'spec-min-p', 'expert-cache', 'vram-reserve-mib', 'adapt-every',
-    'adapt-swaps', 'adapt-decay', 'mtp-window', 'ple-io', 'ple-inflight', 'ple-row-cache',
-    'short-read', 'suffix-draft', 'mtp-max-t', 'prompt-cache', 'prompt-cache-every',
+    'max-context', 'max-ctx', 'prefill', 'kv', 'kv-resident', 'pool-workers', 'pool-affinity', 'pcie-frac',
+    'pcie-mode', 'spec', 'spec-min-p', 'expert-cache', 'vram-reserve-mib', 'vram-reserve', 'adapt-every',
+    'adapt-swaps', 'adapt-decay', 'mtp-window', 'mtp', 'mtp-mode', 'draft-vocab', 'ple-io', 'ple-inflight',
+    'ple-row-cache', 'ple-gguf', 'short-read', 'suffix-draft', 'mtp-max-t', 'prompt-cache', 'prompt-cache-every',
     'prompt-cache-root', 'conversation-cache-mib', 'conversation-cache-slots', 'conversation-cache-min-free-mib',
     'ram-keep-gib', 'adapt-async', 'adapt-min-gain', 'pool-cores', 'aux-cpus', 'host-core',
-    'mtp-draft-vocab', 'memory-limit-mib'}
+    'mtp-draft-vocab', 'memory-limit-mib', 'loop-adapter', 'loop-passes', 'loop-coda', 'vision', 'parallel'}
 BOOL_FLAGS = {
     'expert-cache-per-layer', 'expert-cache-cpu-order', 'no-capture', 'no-host-worker',
     'no-ple-prefetch', 'no-prefill-borrow', 'no-split-rows', 'no-coupled-draft', 'shared-late',
@@ -93,7 +126,8 @@ def configuration(options, model_port):
     if 'context_window' in options:
         if options['context_window'] not in [t['context_window'] for t in tiers] or type(options['context_window']) is not int:
             raise ValueError('context_window must be one of the published context tiers for this model.')
-        args[args.index('--max-context') + 1] = str(options['context_window'])
+        flag = context_flag(args)
+        args[args.index(flag) + 1] = str(options['context_window'])
     for field in ('profile_file', 'profile_save_file'):
         if field not in options:
             continue
@@ -164,7 +198,7 @@ class ModelProcess:
 
     def _processes(self):
         import psutil
-        owned = {os.path.normcase(str(ENTRY)), os.path.normcase(str(RUNTIME / 'engine/strata.exe'))}
+        owned = {os.path.normcase(str(ENTRY)), *engine_exe_paths(RUNTIME)}
         found = []
         for process in psutil.process_iter(['cmdline']):
             if any(os.path.normcase(os.path.abspath(a)) in owned for a in process.info['cmdline'] or []):
@@ -189,7 +223,8 @@ class ModelProcess:
         model, config, env, reasoning = configuration(options, self.port)
         if not self.stopped():
             raise RuntimeError('Stop the current model before starting another.')
-        expected_context = int(config['args'][config['args'].index('--max-context') + 1])
+        flag = context_flag(config['args'])
+        expected_context = int(config['args'][config['args'].index(flag) + 1])
         parent = ROOT / '.tmp/model'
         parent.mkdir(parents=True, exist_ok=True)
         config_path = Path(tempfile.mkdtemp(prefix='model-', dir=parent)) / 'active-config.json'
@@ -220,7 +255,8 @@ class ModelProcess:
                 except (OSError, ValueError):
                     health = {}
                 if health.get('loaded'):
-                    if (health.get('model') != 'qwen3.8-flash-next-' + model.lower()
+                    expected_model = config.get('model_name', model_slug(model))
+                    if (health.get('model') != expected_model
                             or health.get('max_context') != expected_context):
                         raise RuntimeError('Loaded model differs from the requested configuration.')
                     self.native_key, self.reasoning_defaults = key, reasoning

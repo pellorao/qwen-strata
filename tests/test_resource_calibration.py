@@ -461,4 +461,44 @@ class ApprovalTest(unittest.TestCase):
         self.assertFalse(self.refused({'user_response': 'agree'}))
 
 
+class Qwen4CalibrationSupportTests(unittest.TestCase):
+    def test_disk_reads_script_tracks_shape_engine_and_compiles(self):
+        from tools.tuning import resource_calibration
+        compile(resource_calibration.DISK_READS, 'DISK_READS', 'exec')
+        self.assertIn('strata-q4-lite.exe', resource_calibration.DISK_READS)
+
+    def test_run_accepts_none_profile_sha_for_qwen4(self):
+        from unittest.mock import patch
+        from tools.tuning import resource_calibration
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'out'
+            plan = {
+                'version': 1,
+                'baseline': {'start_options': {'model': 'QWEN4_ULTRA'}},
+                'default_profile_sha256_verified': None,
+                'deployment_condition': {'id': 'q4-cond', 'model': 'QWEN4_ULTRA'},
+            }
+            seen_conditions = []
+            class FakeHost:
+                def __init__(self, condition=None):
+                    seen_conditions.append(condition)
+                    self.deployment = {'models': ['QWEN4_ULTRA']}
+                def profile_sha256(self, model):
+                    return None
+                def metadata(self):
+                    return {'models': ['QWEN4_ULTRA']}
+                def verify_sources(self):
+                    return {'source_sha_verified': True}
+            with patch.object(resource_calibration, 'MeasurementHost', FakeHost), \
+                 patch.object(resource_calibration, 'frozen_inputs', return_value=(plan, {})), \
+                 patch.object(resource_calibration, 'experiment_schedule', return_value=[]):
+                with self.assertRaisesRegex(RuntimeError, 'Default profile changed'):
+                    plan['default_profile_sha256_verified'] = 'abc'
+                    resource_calibration.run(Path(folder) / 'p.json', Path(folder) / 'w.json', Path(folder) / 'out-fail')
+                plan['default_profile_sha256_verified'] = None
+                result = resource_calibration.run(Path(folder) / 'p.json', Path(folder) / 'w.json', out)
+            self.assertEqual(result['status'], 'all-approved-observations-closed-awaiting-main-inspection')
+            self.assertEqual(seen_conditions, [{'id': 'q4-cond', 'model': 'QWEN4_ULTRA'}] * 2)
+
+
 if __name__=='__main__':unittest.main()
