@@ -161,7 +161,7 @@ class DeployTests(unittest.TestCase):
         legacy = [t for t in templates if not t.name.startswith('qwen4_')]
         qwen4 = [t for t in templates if t.name.startswith('qwen4_')]
         self.assertEqual(len(legacy), 3)
-        self.assertEqual(len(qwen4), 3)
+        self.assertEqual(len(qwen4), 6)
         for template in legacy:
             self.assertEqual(json.loads(template.read_text())['drafting'], 'mtp', template.name)
         for template in qwen4:

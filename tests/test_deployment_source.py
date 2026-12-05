@@ -292,6 +292,29 @@ brave_api_key='secret-sentinel'
         self.assertEqual(public['models'], ['QWEN4_ULTRA'])
         self.assertEqual(public['deployment_condition'], 'qwen4-loop-off')
 
+    def test_qwen4_gguf_context_tier_updates_max_context_flag(self):
+        gguf_template = {
+            'exe': '${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite\\strata.exe',
+            'arch': 'qwen4exp_q4_lite',
+            'drafting': 'off',
+            'port': 8100,
+            'model_name': 'qwen4-35b-a3b-ud-iq4_xs',
+            'qwen4_mtp': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\mtp-rt',
+            'args': ['--pack', 'p', '--native', 'n.gguf', '--max-context', '206584'],
+        }
+        (self.root/'config/templates/qwen4_ud_iq4_xs-prebuilt.json').write_text(
+            json.dumps(gguf_template), encoding='utf-8')
+        self.host(
+            models=['IQ3_XXS'],
+            engine_overrides={'prefill': 8192},
+            context_tiers={
+                'QWEN4_UD_IQ4_XS': [{'context_window': 156584, 'auto_compact_token_limit': 100000}],
+            },
+        )
+        condition = {'id': 'gguf-100k', 'model': 'QWEN4_UD_IQ4_XS'}
+        cfg = model_configuration('QWEN4_UD_IQ4_XS', self.root, condition)
+        self.assertEqual(cfg['args'], ['--pack', 'p', '--native', 'n.gguf', '--max-context', '156584'])
+
 
 class GatewayTests(unittest.TestCase):
     def table(self, *rows):

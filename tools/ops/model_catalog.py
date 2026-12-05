@@ -14,7 +14,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from src.model_process import MODELS, QWEN4_MODELS, model_slug
+from src.model_process import MODELS, QWEN4_GGUF_MODELS, QWEN4_MODELS, model_slug
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / 'config/model-catalog.json'
@@ -63,7 +63,8 @@ def render(native, windows):
         entry.pop('default_service_tier', None)
         slug = model_slug(quant)
         if quant in QWEN4_MODELS:
-            tier = quant.removeprefix('QWEN4_').title()
+            raw_tier = quant.removeprefix('QWEN4_')
+            tier = raw_tier.replace('UD_', 'UD-') if quant in QWEN4_GGUF_MODELS else raw_tier.title()
             name = f'Qwen4 35B A3B / Strata {tier}'
             desc = f'Local Qwen4 35B A3B {tier} served by Strata.'
         else:

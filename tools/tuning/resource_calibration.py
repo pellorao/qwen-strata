@@ -374,7 +374,8 @@ def run_case(host,plan,workload,job,folder):
                 compaction_config({},folder/'prompt-binding')
                 if plan.get('telemetry',{}).get('interval_seconds')==1:
                     from tools.metrics.host_telemetry import start
-                    telemetry=start(host,folder)
+                    max_seconds=plan['telemetry'].get('max_seconds')
+                    telemetry=start(host,folder) if max_seconds is None else start(host,folder,max_seconds=max_seconds)
                 cases=job_cases(workload,job);text_key=job['label']if job['label']in workload.get('repetitions',{})else str(job['repetition'])
                 seen_metrics_ids=set();instance_metrics=[];last_metrics_snap=None
                 for number,case in enumerate([]if plan.get('probe_only')else cases,1):

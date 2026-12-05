@@ -81,6 +81,30 @@
       "min_p": 0.0,
       "presence_penalty": 0.0,
       "repetition_penalty": 1.0
+    },
+    "QWEN4_UD_IQ4_XS": {
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "min_p": 0.0,
+      "presence_penalty": 0.0,
+      "repetition_penalty": 1.0
+    },
+    "QWEN4_UD_Q4_K_XL": {
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "min_p": 0.0,
+      "presence_penalty": 0.0,
+      "repetition_penalty": 1.0
+    },
+    "QWEN4_UD_IQ3_XXS": {
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "min_p": 0.0,
+      "presence_penalty": 0.0,
+      "repetition_penalty": 1.0
     }
   },
   "context_tiers": {
@@ -127,6 +151,36 @@
       }
     ],
     "QWEN4_COMPACT": [
+      {
+        "context_window": 206584,
+        "auto_compact_token_limit": 150000
+      },
+      {
+        "context_window": 156584,
+        "auto_compact_token_limit": 100000
+      }
+    ],
+    "QWEN4_UD_IQ4_XS": [
+      {
+        "context_window": 206584,
+        "auto_compact_token_limit": 150000
+      },
+      {
+        "context_window": 156584,
+        "auto_compact_token_limit": 100000
+      }
+    ],
+    "QWEN4_UD_Q4_K_XL": [
+      {
+        "context_window": 206584,
+        "auto_compact_token_limit": 150000
+      },
+      {
+        "context_window": 156584,
+        "auto_compact_token_limit": 100000
+      }
+    ],
+    "QWEN4_UD_IQ3_XXS": [
       {
         "context_window": 206584,
         "auto_compact_token_limit": 150000

@@ -273,7 +273,7 @@ def model_configuration(model, project=None, condition=None):
     tiers = host['context_tiers'].get(model)
     if tiers:
         # The first published tier is the default window; callers may select only a published tier.
-        overrides['max-ctx' if is_qwen4 else 'max-context'] = tiers[0]['context_window']
+        overrides[context_flag(value['args']).lstrip('-')] = tiers[0]['context_window']
     from src.model_process import BOOL_FLAGS
     for key, item in overrides.items():
         item, flag = render(item), '--' + key
