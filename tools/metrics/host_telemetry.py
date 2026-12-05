@@ -25,18 +25,20 @@ def gpu_thermal(rows):
             'throttle_reasons_seen':[name for bit,name in THROTTLE_REASONS.items() if seen&bit] if reasons else None}
 
 
-def start(host, folder):
+def start(host, folder, max_seconds=None):
     raw=SOURCE.read_bytes()
+    extra=() if max_seconds is None else (str(float(max_seconds)),)
     result=host._remote('''import base64,json,sys,tempfile,uuid,subprocess
 from pathlib import Path
 r=Path(tempfile.gettempdir())/('strata-resource-'+uuid.uuid4().hex);r.mkdir()
 code=r/'sampler.py';code.write_bytes(base64.b64decode(sys.argv[2]))
 log=r/'samples.jsonl';stop=r/'stop'
-p=subprocess.Popen([sys.executable,str(code),sys.argv[1],str(log),str(stop)],
+cmd=[sys.executable,str(code),sys.argv[1],str(log),str(stop)]+([sys.argv[3]] if len(sys.argv)>3 and sys.argv[3] else [])
+p=subprocess.Popen(cmd,
  stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
  creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_BREAKAWAY_FROM_JOB)
 print(json.dumps({'pid':p.pid,'root':str(r),'log':str(log),'stop':str(stop)}))
-''',(str(host.windows_root),base64.b64encode(raw).decode()))
+''',(str(host.windows_root),base64.b64encode(raw).decode())+extra)
     result['source_sha256']=hashlib.sha256(raw).hexdigest();save(folder/'telemetry-binding.json',result)
     return result
 

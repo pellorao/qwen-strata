@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def sample(root, output, stop):
+def sample(root, output, stop, max_seconds=1800):
     import psutil
     class Memory(ctypes.Structure):
         _fields_=[('total',ctypes.c_ulonglong),('free',ctypes.c_ulonglong),('used',ctypes.c_ulonglong)]
@@ -21,7 +21,8 @@ def sample(root, output, stop):
     expected={os.path.normcase(str(Path(root)/'runtime/Strata'/part)) for part in ('engine/strata.exe','shape_engines/q4_lite/strata-q4-lite.exe','shape_engines/q4_lite/strata.exe')}
     previous={};psutil.cpu_percent();started=time.monotonic()
     with Path(output).open('x',encoding='utf-8') as stream:
-        while not Path(stop).exists() and time.monotonic()-started<1800:
+        limit=float(max_seconds)
+        while not Path(stop).exists() and time.monotonic()-started<limit:
             at=time.time();vm=psutil.virtual_memory()
             row={'at':at,'cpu_percent':psutil.cpu_percent(),'available_ram_bytes':vm.available,
                  'ram_used_bytes':vm.total-vm.available,'model_processes':[],'gpu':None}

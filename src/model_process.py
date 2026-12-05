@@ -23,12 +23,17 @@ ENGINE_EXE_PARTS = (
     'shape_engines/q4_lite/strata.exe',
 )
 LEGACY_MODELS = ('Q2_0', 'IQ2_XS', 'IQ3_XXS')
-QWEN4_MODELS = ('QWEN4_ULTRA', 'QWEN4_BALANCED', 'QWEN4_COMPACT')
+QWEN4_STRATA_MODELS = ('QWEN4_ULTRA', 'QWEN4_BALANCED', 'QWEN4_COMPACT')
+QWEN4_GGUF_MODELS = ('QWEN4_UD_IQ4_XS', 'QWEN4_UD_Q4_K_XL', 'QWEN4_UD_IQ3_XXS')
+QWEN4_MODELS = QWEN4_STRATA_MODELS + QWEN4_GGUF_MODELS
 MODELS = LEGACY_MODELS + QWEN4_MODELS
 MODEL_SLUGS = {model: 'qwen3.8-flash-next-' + model.lower() for model in LEGACY_MODELS} | {
     'QWEN4_ULTRA': 'qwen4-35b-a3b-ultra',
     'QWEN4_BALANCED': 'qwen4-35b-a3b-balanced',
     'QWEN4_COMPACT': 'qwen4-35b-a3b-compact',
+    'QWEN4_UD_IQ4_XS': 'qwen4-35b-a3b-ud-iq4_xs',
+    'QWEN4_UD_Q4_K_XL': 'qwen4-35b-a3b-ud-q4_k_xl',
+    'QWEN4_UD_IQ3_XXS': 'qwen4-35b-a3b-ud-iq3_xxs',
 }
 SLUG_MODELS = {slug: model for model, slug in MODEL_SLUGS.items()}
 
@@ -57,7 +62,8 @@ VALUE_FLAGS = {
     'ple-row-cache', 'ple-gguf', 'short-read', 'suffix-draft', 'mtp-max-t', 'prompt-cache', 'prompt-cache-every',
     'prompt-cache-root', 'conversation-cache-mib', 'conversation-cache-slots', 'conversation-cache-min-free-mib',
     'ram-keep-gib', 'adapt-async', 'adapt-min-gain', 'pool-cores', 'aux-cpus', 'host-core',
-    'mtp-draft-vocab', 'memory-limit-mib', 'loop-adapter', 'loop-passes', 'loop-coda', 'vision', 'parallel'}
+    'mtp-draft-vocab', 'memory-limit-mib', 'loop-adapter', 'loop-passes', 'loop-coda', 'vision', 'parallel',
+    'native', 'native-dense-gguf', 'pack', 'expert-profile', 'resident-budget-gib', 'ram-experts-gb'}
 BOOL_FLAGS = {
     'expert-cache-per-layer', 'expert-cache-cpu-order', 'no-capture', 'no-host-worker',
     'no-ple-prefetch', 'no-prefill-borrow', 'no-split-rows', 'no-coupled-draft', 'shared-late',
