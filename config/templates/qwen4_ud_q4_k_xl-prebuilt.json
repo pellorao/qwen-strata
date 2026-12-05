@@ -30,7 +30,7 @@
     "32768"
   ],
   "cwd": "${INSTALL_ROOT}\\runtime\\Strata",
-  "tokenizer": "${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\tokenizer",
+  "tokenizer": "${INSTALL_ROOT}\\data\\packs\\pack-UD-Q4_K_XL\\tokenizer",
   "model_name": "qwen4-35b-a3b-ud-q4_k_xl",
   "log": "${INSTALL_ROOT}\\logs\\qwen4_ud_q4_k_xl-prebuilt-engine.log",
   "lib_dirs": [

@@ -481,5 +481,13 @@ class ProjectDefaultsTests(unittest.TestCase):
                 with self.subTest(mode=mode):
                     self.assertLessEqual(keys, set(defaults))
 
+    def test_prebuilt_templates_point_tokenizer_at_pack(self):
+        """GGUF and Strata servers read vocab.json/merges.txt from data/packs/*/tokenizer, not HF data/models/*/tokenizer."""
+        root = Path(__file__).resolve().parents[1]
+        for path in sorted((root / 'config/templates').glob('*-prebuilt.json')):
+            cfg = json.loads(path.read_text(encoding='utf-8'))
+            with self.subTest(template=path.name):
+                self.assertIn('\\data\\packs\\', cfg.get('tokenizer', ''))
+
 
 if __name__ == '__main__':unittest.main()
