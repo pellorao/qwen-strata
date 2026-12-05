@@ -14,12 +14,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from src.model_process import MODELS, QWEN4_MODELS, model_slug
+
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / 'config/model-catalog.json'
 INSTALLATION = ROOT / 'config/installation.json'
 TEMPLATE = 'gpt-6-luna'
 DEFAULT_EFFORT = 'high'
-MODELS = {'Q2_0': 'q2_0', 'IQ2_XS': 'iq2_xs', 'IQ3_XXS': 'iq3_xxs'}
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')  # the frontend offers no 'none'
 FACTS = {
     'visibility': 'list', 'supported_in_api': True, 'availability_nux': None, 'upgrade': None,
@@ -57,14 +58,20 @@ def native_catalog():
 def render(native, windows):
     template = next(m for m in native['models'] if m['slug'] == TEMPLATE)
     models = []
-    for priority, (quant, suffix) in enumerate(MODELS.items(), 1):
+    for priority, quant in enumerate(MODELS, 1):
         entry = copy.deepcopy(template)
         entry.pop('default_service_tier', None)
-        slug = 'qwen3.8-flash-next-' + suffix
+        slug = model_slug(quant)
+        if quant in QWEN4_MODELS:
+            tier = quant.removeprefix('QWEN4_').title()
+            name = f'Qwen4 35B A3B / Strata {tier}'
+            desc = f'Local Qwen4 35B A3B {tier} served by Strata.'
+        else:
+            name = f'Qwen3.8 Flash Next / Strata {quant}'
+            desc = f'Local Qwen3.8 Flash Next {quant} served by Strata.'
         entry.update(copy.deepcopy(FACTS), slug=slug, priority=priority, auto_review_model_override=slug,
                      context_window=windows[quant], max_context_window=windows[quant],
-                     display_name=f'Qwen3.8 Flash Next / Strata {quant}',
-                     description=f'Local Qwen3.8 Flash Next {quant} served by Strata.')
+                     display_name=name, description=desc)
         models.append(entry)
     return {'models': models}
 

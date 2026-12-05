@@ -225,12 +225,14 @@ def strata_live(out, model, effort, home, config_dir):
     """The Strata arm's live environment: lease, cold start with installation defaults on the published tier, the
     loaded startup prompt checked, then engine stop and the run's engine-log segment (tokens), as ch.strata_run."""
     from tools.ops.measurement_host import MeasurementHost
+    from src.model_process import model_slug
     from tools.ops.deployment_source import published_tier, served_model
     from tools.metrics.prompt_policy import verify_loaded_startup
     from tools.strata.engine_log import log_offset, stop_and_capture_engine_log
     quantization = served_model()
-    if model != 'qwen3.8-flash-next-' + quantization.lower():
-        raise ValueError('The Strata arm names the served model, qwen3.8-flash-next-' + quantization.lower())
+    expected_slug = model_slug(quantization)
+    if model != expected_slug:
+        raise ValueError('The Strata arm names the served model, ' + expected_slug)
     tier = published_tier(quantization)
     measurement_host = MeasurementHost()
     engine = {}

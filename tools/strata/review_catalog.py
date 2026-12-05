@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+from src.model_process import model_slug
 from tools.metrics.context_capacity import CONTEXT_WINDOWS
 from tools.strata.wsl_client import save
 
@@ -25,7 +26,7 @@ def local_review_catalog(source, target, model, context_window=None, strata_inst
         # ARW's own Strata provider: it takes the lease, starts the model with the installation
         # defaults and a published context tier, and applies its continuation, pause and work-budget policy.
         catalog['providers'] = {'qwen_strata': strata_provider(strata_installation, context_window, time_limit_seconds)}
-    slug = 'qwen3.8-flash-next-' + model.lower()
+    slug = model_slug(model)
     selected = next((m for m in catalog['models'] if m['slug'] == slug), None)
     if selected is None:
         raise ValueError('Selected local model is absent from measurement catalog')

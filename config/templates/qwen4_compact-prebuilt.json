@@ -1,0 +1,34 @@
+{
+  "exe": "${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite\\strata-q4-lite.exe",
+  "arch": "qwen4exp_q4_lite",
+  "backend": "cuda",
+  "args": [
+    "--model",
+    "${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-Compact.strata",
+    "--ple-gguf",
+    "${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-PLE-Q4.gguf",
+    "--max-ctx",
+    "206584",
+    "--kv",
+    "int8",
+    "--vram-reserve",
+    "1536"
+  ],
+  "cwd": "${INSTALL_ROOT}\\runtime\\Strata",
+  "tokenizer": "${INSTALL_ROOT}\\data\\packs\\qwen4-35b-a3b\\tokenizer",
+  "model_name": "qwen4-35b-a3b-compact",
+  "log": "${INSTALL_ROOT}\\logs\\qwen4_compact-prebuilt-engine.log",
+  "lib_dirs": [
+    "${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite",
+    "${INSTALL_ROOT}\\runtime\\Strata\\.venv\\Lib\\site-packages\\nvidia\\cu13\\bin\\x86_64"
+  ],
+  "port": 8100,
+  "gpu": 0,
+  "gpus_asked": true,
+  "host": "127.0.0.1",
+  "qwen4_loop": "${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-Loop.safetensors",
+  "loop_direct_t1": true,
+  "qwen4_mtp": "${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-MTP.strata",
+  "qwen4_mtp_mode": "auto",
+  "effort": "high"
+}

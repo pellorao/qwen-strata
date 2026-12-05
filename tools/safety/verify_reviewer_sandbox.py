@@ -6,12 +6,11 @@ from pathlib import Path
 import shlex
 import socket
 import subprocess
+from src.model_process import MODELS, model_slug
 from tools.ops.deployment_source import published_tier, wsl_gateway
 from tools.safety.reviewer_permissions import restricted_profile
 from tools.strata.native_cli_binding import CODEX
 from tools.strata.wsl_client import ROOT, Client, save, statistics
-
-MODELS = ('Q2_0', 'IQ2_XS', 'IQ3_XXS')
 
 
 def denied_targets():
@@ -95,7 +94,7 @@ sys.exit(0 if all(checks.values()) else 1)
     profile = restricted_profile(project, scratch)
     before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (outside, project/'source.txt')}
     tier = published_tier(model)
-    slug = 'qwen3.8-flash-next-' + model.lower()
+    slug = model_slug(model)
     report = {'codex_version': subprocess.check_output([str(CODEX), '--version'], text=True).strip(),
               'codex_executable': str(CODEX), 'model': slug, 'context_tier': tier,
               'scope': 'Native shell/apply_patch tools with MCP/apps/plugins disabled. Runtime :minimal remains readable.',

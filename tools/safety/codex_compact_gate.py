@@ -23,6 +23,7 @@ from pathlib import Path
 import threading
 import time
 
+from src.model_process import model_slug
 from tools.ops.deployment_source import published_tier
 from tools.strata.native_cli_binding import pinned_codex
 from tools.strata.verify_codex_compact_prompt import Client, ROOT, save
@@ -152,7 +153,7 @@ def run(out, max_input=800000, codex=None, model='IQ3_XXS'):
     out = Path(out).resolve()
     codex = codex or pinned_codex()['executable']
     tier = published_tier(model)
-    control = run_case(out / 'strata', 'strata', 'qwen3.8-flash-next-' + model.lower(), strata_ladder(tier), tier, codex=codex)
+    control = run_case(out / 'strata', 'strata', model_slug(model), strata_ladder(tier), tier, codex=codex)
     deepseek = run_case(out / 'deepseek', 'deepseek', DEEPSEEK_SLUG, DEEPSEEK_LADDER, None, DEEPSEEK_CATALOG, codex=codex)
     limit = tier['auto_compact_token_limit']
     control_ok = (control['compaction_events'] >= 1 and control['compacted_after_claim']

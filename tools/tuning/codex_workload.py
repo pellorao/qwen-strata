@@ -325,10 +325,11 @@ def run_claude_window(plan, data, name, out, seconds_limit=None, mock_base=None)
     the same conversation through tools.strata.claude_headless.run_conversation on this condition's tier, then
     compaction positions, ACK compliance, parsed answers and the model-dependent split, as for Codex."""
     from tools.strata import claude_headless
+    from src.model_process import model_slug
     spec = plan['conditions'][name]
     folder = out / f'claude-{name}'
     result = claude_headless.run_conversation(
-        folder, [s['text'] for s in data['sequence']], 'qwen3.8-flash-next-' + plan['model'].lower(),
+        folder, [s['text'] for s in data['sequence']], model_slug(plan['model']),
         plan['fixed_conditions']['effort'], spec['context_window'],
         seconds_limit or plan['instance_seconds_limit'], label=f'window-{name}', mock_base=mock_base)
     analysis = claude_headless.conversation_analysis(folder / 'stream.jsonl', turn_label,

@@ -18,7 +18,7 @@ def sample(root, output, stop):
         nvml=ctypes.WinDLL('nvml.dll')
         if nvml.nvmlInit_v2()!=0 or nvml.nvmlDeviceGetHandleByIndex_v2(0,ctypes.byref(handle))!=0:nvml=None
     except (OSError,AttributeError):pass
-    expected=os.path.normcase(str(Path(root)/'runtime/Strata/engine/strata.exe'))
+    expected={os.path.normcase(str(Path(root)/'runtime/Strata'/part)) for part in ('engine/strata.exe','shape_engines/q4_lite/strata-q4-lite.exe','shape_engines/q4_lite/strata.exe')}
     previous={};psutil.cpu_percent();started=time.monotonic()
     with Path(output).open('x',encoding='utf-8') as stream:
         while not Path(stop).exists() and time.monotonic()-started<1800:
@@ -28,7 +28,7 @@ def sample(root, output, stop):
             freq=psutil.cpu_freq();row['cpu_frequency_mhz']=freq.current if freq else None
             for p in psutil.process_iter(['pid','exe']):
                 try:
-                    if os.path.normcase(p.info['exe'] or '')!=expected:continue
+                    if os.path.normcase(p.info['exe'] or '') not in expected:continue
                     m=p.memory_info();t=p.cpu_times();total=t.user+t.system;old=previous.get(p.pid)
                     row['model_processes'].append({'pid':p.pid,'working_set_bytes':m.rss,
                         'private_bytes':getattr(m,'private',None),'page_fault_count':getattr(m,'num_page_faults',None),

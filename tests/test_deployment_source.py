@@ -234,6 +234,64 @@ brave_api_key='secret-sentinel'
         with self.assertRaisesRegex(ValueError, 'Unknown deployment field'):
             load_host(self.root)
 
+    def test_qwen4_condition_switches_model_and_isolates_iq3_overrides(self):
+        qwen4_template = {
+            'exe': '${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite\\strata-q4-lite.exe',
+            'arch': 'qwen4exp_q4_lite',
+            'port': 8100,
+            'qwen4_loop': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-Loop.safetensors',
+            'qwen4_mtp': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-MTP.strata',
+            'qwen4_mtp_mode': 'auto',
+            'args': ['--model', 'u.strata', '--max-ctx', '206584'],
+        }
+        (self.root/'config/templates/qwen4_ultra-prebuilt.json').write_text(
+            json.dumps(qwen4_template), encoding='utf-8')
+        self.iq3_template(['--prefill', '512'])
+        self.host(
+            models=['IQ3_XXS'],
+            engine_overrides={'prefill': 8192},
+            installation_defaults={
+                'cpu_prefill_share': 'auto',
+                'temperature': 0.0,
+                'top_p': 1.0,
+                'top_k': 20,
+                'presence_penalty': 0.0,
+            },
+            model_request_defaults={
+                'QWEN4_ULTRA': {
+                    'temperature': 1.0,
+                    'top_p': 0.95,
+                    'top_k': 20,
+                    'min_p': 0.0,
+                    'presence_penalty': 0.0,
+                    'repetition_penalty': 1.0,
+                }
+            },
+            context_tiers={
+                'QWEN4_ULTRA': [{'context_window': 156584, 'auto_compact_token_limit': 100000}],
+            },
+        )
+        condition = {
+            'id': 'qwen4-loop-off',
+            'model': 'QWEN4_ULTRA',
+            'model_settings': {'qwen4_loop': None, 'qwen4_mtp_mode': 'auto'},
+        }
+        self.assertEqual(load_host(self.root, condition)['models'], ['QWEN4_ULTRA'])
+        self.assertEqual(served_model(self.root), 'IQ3_XXS')
+        cfg = model_configuration('QWEN4_ULTRA', self.root, condition)
+        self.assertEqual(cfg['args'], ['--model', 'u.strata', '--max-ctx', '156584'])
+        self.assertNotIn('qwen4_loop', cfg)
+        self.assertEqual(cfg['qwen4_mtp_mode'], 'auto')
+        self.assertNotIn('engine_environment', cfg)
+        self.assertEqual(
+            cfg['request_defaults'],
+            {'temperature': 1.0, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0,
+             'presence_penalty': 0.0, 'repetition_penalty': 1.0},
+        )
+        public = json.loads(source_bytes('config/deployment.json', self.root, condition))
+        self.assertEqual(public['models'], ['QWEN4_ULTRA'])
+        self.assertEqual(public['deployment_condition'], 'qwen4-loop-off')
+
 
 class GatewayTests(unittest.TestCase):
     def table(self, *rows):

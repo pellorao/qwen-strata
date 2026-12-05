@@ -147,12 +147,25 @@ class DeployTests(unittest.TestCase):
         self.assertFalse(set(obsolete) & set(files))
         self.assertTrue(all(t.startswith(('config/', 'src/', 'maintenance/', 'Run-')) for t in obsolete))
 
+    def test_condition_switching_to_qwen4_deploys_its_prebuilt_and_marks_iq3_obsolete(self):
+        host = {'models': ['QWEN4_ULTRA']}
+        files = deployment_files(host)
+        self.assertEqual(files['config/qwen4_ultra-prebuilt.json'], 'config/templates/qwen4_ultra-prebuilt.json')
+        self.assertEqual(sorted(t for t in files if t.endswith('-prebuilt.json')),
+                         ['config/qwen4_ultra-prebuilt.json'])
+        self.assertIn('config/iq3_xxs-prebuilt.json', obsolete_files(host))
+
     def test_every_quantization_template_pins_the_mtp_drafter(self):
         # v0.2.10 treats a missing "drafting" as Auto, which swaps to DFlash2 once its drafter file is on the machine
         templates = sorted((Path(__file__).resolve().parents[1]/'config'/'templates').glob('*-prebuilt.json'))
-        self.assertEqual(len(templates), 3)
-        for template in templates:
+        legacy = [t for t in templates if not t.name.startswith('qwen4_')]
+        qwen4 = [t for t in templates if t.name.startswith('qwen4_')]
+        self.assertEqual(len(legacy), 3)
+        self.assertEqual(len(qwen4), 3)
+        for template in legacy:
             self.assertEqual(json.loads(template.read_text())['drafting'], 'mtp', template.name)
+        for template in qwen4:
+            self.assertIn('qwen4_mtp', json.loads(template.read_text()), template.name)
 
 
 if __name__ == '__main__':

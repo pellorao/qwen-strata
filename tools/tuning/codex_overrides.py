@@ -34,9 +34,10 @@ def toml_value(value):
 
 def codex_overrides(plan, spec, folder, base_url):
     """`-c` overrides for one Codex session; the compaction prompt is the project base plus the native supplement."""
+    from src.model_process import model_slug
     from tools.metrics.prompt_policy import compaction_config
     from tools.strata.review_catalog import local_review_catalog
-    slug = 'qwen3.8-flash-next-' + plan['model'].lower()
+    slug = model_slug(plan['model'])
     catalog = local_review_catalog(CATALOG, folder / 'catalog.json', plan['model'], spec['context_window'])
     values = {'model': slug, 'model_provider': 'qwen_strata', 'model_catalog_json': str(catalog),
               'model_context_window': spec['context_window'],

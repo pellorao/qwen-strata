@@ -10,19 +10,28 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 # Every quantization the project knows; the installation serves exactly one of them (its `models` entry, user 2026-10-19).
 # Overrides, environment and tiers of the others stay in the installation file as unpublished data.
+from src.model_process import (
+    LEGACY_MODELS, MODELS, MODEL_SLUGS, QWEN4_MODELS,
+    context_flag, model_slug, slug_model,
+)
+
 INSTALLATION_FILE = 'config/installation.json'
-MODELS = ('Q2_0', 'IQ2_XS', 'IQ3_XXS')
 MODEL_PORT = 8100
 PUBLIC_FIELDS = {'schema_version', 'cuda_arch', 'models', 'engine_overrides', 'model_overrides', 'model_environment', 'hardware',
-                 'qualification', 'listen_interface', 'port', 'installation_defaults', 'context_tiers', 'note'}
+                 'qualification', 'listen_interface', 'port', 'installation_defaults', 'model_request_defaults', 'context_tiers', 'note'}
 # presence_penalty: Strata 0.2.x fills sampling keys the request and the run config leave out from the model card, whose
 # thinking-off set carries presence_penalty 1.5 (serve/server.py MODEL_CARD_SAMPLING), so the installation pins it explicitly.
 INSTALLATION_DEFAULTS = {'reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
                          'guardian_reasoning_budget_tokens', 'guardian_max_tokens',
                          'cpu_prefill_share', 'temperature', 'top_p', 'top_k', 'presence_penalty'}
-CONDITION_FIELDS = {'id', 'model', 'model_overrides', 'model_environment', 'request_defaults'}
-# A tuning condition may vary only these request defaults (min_p, presence_penalty: sampling dimension, 2026-10-24), and only for its own model
-CONDITION_REQUEST_DEFAULTS = {'temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty'}
+CONDITION_FIELDS = {'id', 'model', 'model_overrides', 'model_environment', 'request_defaults', 'model_settings'}
+# A tuning condition may vary only these request defaults (min_p, presence_penalty: sampling dimension, 2026-10-24; repetition_penalty: qwen4 official defaults, 2026-12-06), and only for its own model
+CONDITION_REQUEST_DEFAULTS = {'temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty', 'repetition_penalty'}
+QWEN4_CONDITION_SETTINGS = {'qwen4_loop', 'qwen4_mtp', 'qwen4_mtp_mode', 'loop_direct_t1', 'effort'}
+QWEN4_SHARED_DEFAULT_KEYS = (
+    'reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
+    'guardian_reasoning_budget_tokens', 'guardian_max_tokens',
+)
 # The caller manual: two parts, each in two languages (English is the default, `X.md`; Simplified Chinese is `X.zh-CN.md`).
 # A part is a template whose {{name}} values come from the installation data and whose {{local.<section>}} paragraphs (measured
 # facts that hold for this installation only) come from MANUAL_LOCAL[.zh-CN].md. The installation keeps the same relative links.
@@ -116,22 +125,35 @@ def load_host(project=None, condition=None):
                 and type(t['context_window']) is int and type(t['auto_compact_token_limit']) is int
                 and 0 < t['auto_compact_token_limit'] < t['context_window'] for t in v) for v in tiers.values()):
         raise ValueError('context_tiers maps known models to measured context windows with their compaction limits')
+    request_defaults_map = value.setdefault('model_request_defaults', {})
+    if (not isinstance(request_defaults_map, dict) or set(request_defaults_map) - set(MODELS)
+            or not all(isinstance(v, dict) and set(v) <= CONDITION_REQUEST_DEFAULTS
+                       and all(type(x) in (int, float) for x in v.values())
+                       for v in request_defaults_map.values())):
+        raise ValueError('model_request_defaults maps known models to numeric sampling defaults')
     if condition is not None:
         from src.model_process import ENVIRONMENT
         if (not isinstance(condition, dict) or set(condition) - CONDITION_FIELDS
                 or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', str(condition.get('id', '')))
-                or condition.get('model') not in models
+                or (condition.get('model') not in models and condition.get('model') not in QWEN4_MODELS)
                 or not all(isinstance(condition.get(k, {}), dict)
-                           for k in ('model_overrides', 'model_environment', 'request_defaults'))
+                           for k in ('model_overrides', 'model_environment', 'request_defaults', 'model_settings'))
+                or (condition.get('model_settings') and (
+                    condition.get('model') not in QWEN4_MODELS
+                    or set(condition['model_settings']) - QWEN4_CONDITION_SETTINGS
+                    or not all(v is None or type(v) in (str, bool) for v in condition['model_settings'].values())))
                 or set(condition.get('model_environment', {})) - ENVIRONMENT
                 or set(condition.get('request_defaults', {})) - CONDITION_REQUEST_DEFAULTS
                 or not all(type(v) in (int, float) for v in condition.get('request_defaults', {}).values())):
             raise ValueError('A deployment condition names the served model and its engine overrides/environment/sampling')
         model = condition['model']
+        value['models'] = [model]
         per_model[model] = {**per_model.get(model, {}), **condition.get('model_overrides', {})}
         environment[model] = {**environment.get(model, {}), **condition.get('model_environment', {})}
         if condition.get('request_defaults'):
             value['condition_request_defaults'] = {model: condition['request_defaults']}
+        if condition.get('model_settings'):
+            value['condition_model_settings'] = {model: condition['model_settings']}
         value['deployment_condition'] = condition['id']
     return value
 
@@ -198,7 +220,7 @@ def render_manual(project=None, part='readme', language='en'):
         raise ValueError('The installation lacks what the manual names: ' + ', '.join(missing))
     values = {'base_url': f'http://<WSL-gateway>:{host["port"]}',
               'installation_wsl': wsl_path(host['installation_root']), 'model': model,
-              'model_slug': 'qwen3.8-flash-next-' + model.lower(),
+              'model_slug': model_slug(model),
               'context_window': tiers[0]['context_window'], 'auto_compact_token_limit': tiers[0]['auto_compact_token_limit'],
               'example_context_window': tiers[-1]['context_window'],
               **{k: defaults[k] for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens')},
@@ -245,12 +267,13 @@ def model_configuration(model, project=None, condition=None):
 
     value = render(value)
     value['port'] = MODEL_PORT
-    overrides = {**host['engine_overrides'], **host['model_overrides'].get(model, {})}
+    is_qwen4 = model in QWEN4_MODELS
+    overrides = dict(host['model_overrides'].get(model, {})) if is_qwen4 else {**host['engine_overrides'], **host['model_overrides'].get(model, {})}
     defaults = host.get('installation_defaults', {})
     tiers = host['context_tiers'].get(model)
     if tiers:
         # The first published tier is the default window; callers may select only a published tier.
-        overrides['max-context'] = tiers[0]['context_window']
+        overrides['max-ctx' if is_qwen4 else 'max-context'] = tiers[0]['context_window']
     from src.model_process import BOOL_FLAGS
     for key, item in overrides.items():
         item, flag = render(item), '--' + key
@@ -270,11 +293,20 @@ def model_configuration(model, project=None, condition=None):
             value['args'] += [flag, str(item)]
     if tiers:
         value['context_tiers'] = tiers
-    request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
+    for key, val in host.get('condition_model_settings', {}).get(model, {}).items():
+        if val is None:
+            value.pop(key, None)
+        else:
+            value[key] = val.replace('${INSTALL_ROOT}', host['installation_root']) if isinstance(val, str) else val
+    if is_qwen4:
+        request = {k: defaults[k] for k in QWEN4_SHARED_DEFAULT_KEYS if k in defaults}
+    else:
+        request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
+    request.update(host.get('model_request_defaults', {}).get(model, {}))
     request.update(host.get('condition_request_defaults', {}).get(model, {}))
     if request:
         value['request_defaults'] = request
-    if 'cpu_prefill_share' in defaults:
+    if not is_qwen4 and 'cpu_prefill_share' in defaults:
         value['engine_environment'] = {'STRATA_PREFILL_CPU_SHARE': defaults['cpu_prefill_share']}
     if host['model_environment'].get(model):
         # null leaves the variable unset, so the engine applies its own default
@@ -289,7 +321,7 @@ def public_host(project=None, condition=None):
     """The installation's deployment.json: per-model data only for the served model."""
     host = load_host(project, condition)
     value = {k: v for k, v in host.items() if k in PUBLIC_FIELDS | {'deployment_condition'}}
-    for field in ('model_overrides', 'model_environment', 'context_tiers'):
+    for field in ('model_overrides', 'model_environment', 'model_request_defaults', 'context_tiers'):
         value[field] = {m: v for m, v in value[field].items() if m in host['models']}
     return value
 
@@ -315,11 +347,11 @@ def source_bytes(relative, project=None, condition=None):
         raw = (project / path).read_bytes()
         host, value = load_host(project, condition), json.loads(raw)
         value['models'] = [e for e in value['models']
-                           if e['slug'].removeprefix('qwen3.8-flash-next-').upper() in host['models']]
+                           if slug_model(e['slug']) in host['models']]
         if len(value['models']) != 1:
             raise ValueError(f'The catalog needs one entry for the served model {host["models"][0]}')
         for entry in value['models']:
-            model = entry['slug'].removeprefix('qwen3.8-flash-next-').upper()
+            model = slug_model(entry['slug'])
             if model not in host['context_tiers']:
                 raise ValueError(f'No context tier is published for served model {model}')
             entry['context_window'] = entry['max_context_window'] = host['context_tiers'][model][0]['context_window']
