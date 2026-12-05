@@ -123,7 +123,7 @@ class ResourceCalibrationTests(unittest.TestCase):
                 return self
             def __exit__(self, *args):
                 return False
-            def call(self, path, payload=None):
+            def call(self, path, payload=None, timeout=None):
                 return {'status': 'stopped'}
             def start(self, **options):
                 return self._status, 0.1
@@ -499,6 +499,71 @@ class Qwen4CalibrationSupportTests(unittest.TestCase):
                 result = resource_calibration.run(Path(folder) / 'p.json', Path(folder) / 'w.json', out)
             self.assertEqual(result['status'], 'all-approved-observations-closed-awaiting-main-inspection')
             self.assertEqual(seen_conditions, [{'id': 'q4-cond', 'model': 'QWEN4_ULTRA'}] * 2)
+
+    def test_run_case_falls_back_to_strata_metrics_for_q4_lite(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from tools.tuning.resource_calibration import ROOT, run_case
+
+        startup_sha = hashlib.sha256((ROOT / 'config' / 'prompts' / 'startup-instructions.txt').read_bytes()).hexdigest()
+
+        class Q4Controller:
+            def __init__(self, folder):
+                self.credential = folder / 'lease.json'
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def call(self, path, payload=None, timeout=None):
+                if path == '/model/status':
+                    return {'status': 'stopped'}
+                if path == '/strata/metrics?requests=all':
+                    return {
+                        'engine': {'gen': 1},
+                        'requests': [{
+                            'id': 'req-1', 'gen': 1, 'prompt_tokens': 100, 'reused': 20, 'prompt_read': 80,
+                            'output_tokens': 10, 'engine_generated': 12, 'prompt_ms': 40.0, 'decode_ms': 200.0,
+                            'drafts_offered': 6, 'drafts_accepted': 4,
+                        }],
+                    }
+                if path == '/strata/v1/chat/completions':
+                    return {'choices': [{'finish_reason': 'stop', 'message': {'content': '[{"a":1}]'}}]}
+                return {'status': 'stopped'}
+            def start(self, **options):
+                return {'status': 'running', 'model_pid': 1,
+                        'native_health': {'max_context': 206584,
+                                          'startup_instructions': {'path': 'config/prompts/startup-instructions.txt',
+                                                                   'enabled': True, 'sha256': startup_sha}}}, 0.2
+            def stop(self):
+                return {'status': 'stopped'}
+
+        class Q4Host:
+            def __init__(self, installation):
+                self.installation = installation
+            def controller(self, folder):
+                return Q4Controller(folder)
+            def log_offset(self, model):
+                return 0
+            def log_bytes_since(self, model, offset):
+                return b'[strata] 2026-12-06 00:00:00 engine started: strata-q4-lite.exe --serve --max-ctx 206584\n'
+
+        plan = {
+            'schema': 'conditions-v2',
+            'baseline': {'start_options': {'model': 'QWEN4_ULTRA', 'engine_overrides': {'max-ctx': 206584}},
+                         'request_options': {'chat': {}}},
+            'prompt_binding': {'startup_sha256': startup_sha},
+            'capture_each_request': True,
+            'per_logical_request_work_seconds_limit': 10,
+        }
+        workload = {'cases': [{'id': 'c1', 'expected': [{'a': 1}], 'lenient': True, 'user_text': 'hi'}],
+                    'schema_version': 3}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = run_case(Q4Host(root), plan, workload, {'label': 'r1', 'condition': 'loop-on', 'repetition': 1,
+                                                          'overrides': {'max-ctx': 206584}}, root / 'out')
+            self.assertTrue(row['pass'], row)
+            self.assertEqual(row['token_source'], 'strata-metrics')
+            self.assertEqual(row['tokens'], {'uncached_input': 80, 'cached_input': 20, 'output': 12})
 
 
 if __name__=='__main__':unittest.main()

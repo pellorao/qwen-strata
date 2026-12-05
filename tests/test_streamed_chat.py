@@ -27,5 +27,16 @@ class StreamedChatTests(unittest.TestCase):
     def test_work_deadline_does_not_reset_with_each_delta(self):
         with self.assertRaises(TimeoutError):collect([event({'content':'[]'})],now=lambda:20,deadline=19)
 
+    def test_usage_and_engine_timings_on_terminal_chunk_are_retained(self):
+        terminal = ('data: ' + json.dumps({
+            'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}],
+            'usage': {'prompt_tokens': 120, 'completion_tokens': 15},
+            'timings': {'cache_n': 40, 'prompt_n': 80, 'prompt_ms': 25.0, 'predicted_n': 15, 'predicted_ms': 500.0},
+        }) + '\n').encode()
+        _, timing, _ = collect([event({'role': 'assistant'}), event({'content': 'ok'}), terminal, b'data: [DONE]\n'],
+                               now=lambda: 10)
+        self.assertEqual(timing['usage']['prompt_tokens'], 120)
+        self.assertEqual(timing['engine_timings']['prompt_n'], 80)
+
 
 if __name__=='__main__':unittest.main()

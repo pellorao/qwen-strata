@@ -3,7 +3,13 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.metrics.strata_tokens import parse_engine_log, sum_engine_tokens
+from tools.metrics.strata_tokens import (
+    engine_rates,
+    parse_engine_log,
+    parse_metrics_requests,
+    parse_stream_timings,
+    sum_engine_tokens,
+)
 
 
 class StrataTokenTests(unittest.TestCase):
@@ -41,6 +47,22 @@ class StrataTokenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_engine_log('strata serve: prompt 10 tokens = 8 reused + 5 read in 1 ms, '
                              '1 generated in 1 ms')
+
+    def test_metrics_and_stream_timings_fallbacks_match_token_schema(self):
+        recs = parse_metrics_requests([{
+            'id': 'r1', 'gen': 2, 'prompt_tokens': 120, 'reused': 20, 'prompt_read': 100,
+            'output_tokens': 10, 'engine_generated': 11, 'prompt_ms': 50.0, 'decode_ms': 250.0,
+            'drafts_offered': 8, 'drafts_accepted': 5,
+        }])
+        self.assertEqual(sum_engine_tokens(recs), {'uncached_input': 100, 'cached_input': 20, 'output': 11})
+        self.assertEqual(engine_rates(recs)['engine_input_tokens_per_second'], 2000.0)
+        timings = parse_stream_timings([{
+            'engine_timings': {'cache_n': 20, 'prompt_n': 100, 'prompt_ms': 50.0,
+                               'predicted_n': 10, 'predicted_ms': 250.0, 'predicted_per_second': 44.0}
+        }])
+        self.assertEqual(sum_engine_tokens(timings), {'uncached_input': 100, 'cached_input': 20, 'output': 11})
+        with self.assertRaises(ValueError):
+            parse_metrics_requests([{'id': 'bad', 'prompt_tokens': 10, 'prompt_ms': None, 'decode_ms': 1.0}])
 
 
 if __name__ == '__main__':

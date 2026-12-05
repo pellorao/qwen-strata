@@ -7,6 +7,7 @@ import urllib.request
 
 def collect(lines, now=time.monotonic, deadline=None):
     started=now();first=None;content=[];reasoning=[];finish=None;done=False;raw=[]
+    usage=None;engine_timings=None
     for line in lines:
         if deadline is not None and now()>=deadline:raise TimeoutError('Logical streamed Chat deadline reached')
         raw.append(line)
@@ -15,6 +16,8 @@ def collect(lines, now=time.monotonic, deadline=None):
         if data==b'[DONE]':done=True;break
         item=json.loads(data)
         if item.get('error'):raise RuntimeError('Native streamed Chat returned an error')
+        if item.get('usage') is not None:usage=item['usage']
+        if item.get('timings') is not None:engine_timings=item['timings']
         for choice in item.get('choices',[]):
             if choice.get('index',0)!=0:continue
             delta=choice.get('delta',{})
@@ -26,9 +29,12 @@ def collect(lines, now=time.monotonic, deadline=None):
     if not done or finish is None:raise RuntimeError('Native streamed Chat terminal is incomplete')
     response={'choices':[{'index':0,'finish_reason':finish,'message':{
         'role':'assistant','content':''.join(content),'reasoning_content':''.join(reasoning)}}]}
-    return response,{'first_model_text_delta_seconds':first,
+    out_timing={'first_model_text_delta_seconds':first,
         'first_delta_timing_basis':'Observed nonempty reasoning/content SSE delta; network delivery included, not exact engine first-token time.',
-        'stream_done':done,'finish_reason':finish},b''.join(raw)
+        'stream_done':done,'finish_reason':finish}
+    if usage is not None:out_timing['usage']=usage
+    if engine_timings is not None:out_timing['engine_timings']=engine_timings
+    return response,out_timing,b''.join(raw)
 
 
 def request(owner, body, folder, number, timeout):

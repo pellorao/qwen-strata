@@ -31,6 +31,56 @@ def parse_engine_log(content):
     return records
 
 
+def parse_metrics_requests(requests):
+    """Convert Strata GET /metrics `requests` entries into standard token records."""
+    records = []
+    for row in requests or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get('prompt_tokens') is None or row.get('prompt_ms') is None or row.get('decode_ms') is None:
+            raise ValueError(f'Incomplete metrics token record for {row.get("id")}')
+        prompt = int(row['prompt_tokens'])
+        cached = int(row.get('reused') or 0)
+        raw_read = row.get('prompt_read')
+        uncached = int(raw_read) if raw_read is not None else max(0, prompt - cached)
+        if cached + uncached > prompt:
+            raise ValueError(f'Inconsistent metrics token record for {row.get("id")}')
+        out_val = row.get('engine_generated') if row.get('engine_generated') is not None else row.get('output_tokens')
+        if out_val is None:
+            raise ValueError(f'Missing output count in metrics token record for {row.get("id")}')
+        rec = {'input': prompt, 'cached': cached, 'uncached': uncached,
+               'prompt_ms': float(row['prompt_ms']), 'output': int(out_val),
+               'decode_ms': float(row['decode_ms'])}
+        for key in ('id', 'gen', 'drafts_offered', 'drafts_accepted', 'hit_rate', 'pcie_share'):
+            if row.get(key) is not None:
+                rec[key] = row[key]
+        records.append(rec)
+    return records
+
+
+def parse_stream_timings(timings_list):
+    """Convert SSE `engine_timings` metadata dicts into standard token records."""
+    records = []
+    for item in timings_list or []:
+        t = item.get('engine_timings', item) if isinstance(item, dict) else None
+        if not isinstance(t, dict) or t.get('prompt_ms') is None or t.get('predicted_ms') is None:
+            continue
+        cached = int(t.get('cache_n') or 0)
+        uncached = int(t.get('prompt_n') or 0)
+        decode_ms = float(t['predicted_ms'])
+        rate = t.get('predicted_per_second')
+        output = (round(float(rate) * (decode_ms / 1000.0))
+                  if rate is not None and decode_ms > 0 else int(t.get('predicted_n') or 0))
+        rec = {'input': cached + uncached, 'cached': cached, 'uncached': uncached,
+               'prompt_ms': float(t['prompt_ms']), 'output': output, 'decode_ms': decode_ms}
+        if t.get('draft_n') is not None:
+            rec['drafts_offered'] = int(t['draft_n'])
+        if t.get('draft_n_accepted') is not None:
+            rec['drafts_accepted'] = int(t['draft_n_accepted'])
+        records.append(rec)
+    return records
+
+
 def sum_engine_tokens(records):
     if not records:
         return None

@@ -11,7 +11,7 @@ import urllib.error
 from tools.strata.engine_log import stop_and_capture_engine_log, log_offset
 from tools.ops.measurement_host import MeasurementHost
 from tools.metrics.prompt_policy import verify_loaded_startup
-from tools.metrics.strata_tokens import engine_rates, task_rates
+from tools.metrics.strata_tokens import engine_rates, parse_metrics_requests, parse_stream_timings, sum_engine_tokens, task_rates
 from tools.strata.wsl_client import ROOT, save
 
 
@@ -274,6 +274,35 @@ def logical_request(owner,body,expected,folder,limit,alternatives=None,lenient=F
     save(folder/'result.json',row);return row
 
 
+def _capture_metrics(owner):
+    """Best-effort GET /strata/metrics snapshot before stop; returns None on mocks/404."""
+    try:
+        snap = owner.call('/strata/metrics?requests=all', None)
+    except urllib.error.HTTPError:
+        return None
+    return snap if isinstance(snap, dict) and isinstance(snap.get('requests'), list) else None
+
+
+def _new_metrics_requests(snap, seen_ids):
+    """Extract newly finished requests in chronological order for the current engine gen."""
+    if not snap:
+        return []
+    gen = (snap.get('engine') or {}).get('gen')
+    fresh = []
+    for item in reversed(snap['requests']):
+        if not isinstance(item, dict):
+            continue
+        if gen is not None and item.get('gen') is not None and item['gen'] != gen:
+            continue
+        rid = item.get('id')
+        key = rid if rid is not None else (item.get('time'), item.get('prompt_tokens'), item.get('decode_ms'))
+        if key in seen_ids:
+            continue
+        seen_ids.add(key)
+        fresh.append(item)
+    return fresh
+
+
 def run_case(host,plan,workload,job,folder):
     folder.mkdir();options=copy.deepcopy(plan['baseline']['start_options']);model=options['model']
     options['engine_overrides'].update(job['overrides']);label=job['label'];condition=job['condition']
@@ -347,6 +376,7 @@ def run_case(host,plan,workload,job,folder):
                     from tools.metrics.host_telemetry import start
                     telemetry=start(host,folder)
                 cases=job_cases(workload,job);text_key=job['label']if job['label']in workload.get('repetitions',{})else str(job['repetition'])
+                seen_metrics_ids=set();instance_metrics=[];last_metrics_snap=None
                 for number,case in enumerate([]if plan.get('probe_only')else cases,1):
                     body=copy.deepcopy(plan['baseline']['request_options']['chat'])
                     body['messages']=[{'role':'user','content':case_text(workload,text_key,case)}]
@@ -358,18 +388,37 @@ def run_case(host,plan,workload,job,folder):
                     result=logical_request(owner,body,case['expected'],folder/f'request-{number}',plan['per_logical_request_work_seconds_limit'],
                                            case.get('alternatives'),case.get('lenient',False))
                     if plan.get('disk_io'):result['disk_reads']=disk_read_delta(before,disk_reads(host))
+                    snap=_capture_metrics(owner)
+                    if snap is not None:last_metrics_snap=snap
+                    req_metrics=_new_metrics_requests(snap,seen_metrics_ids)
+                    if req_metrics:
+                        result['metrics_requests']=req_metrics
+                        instance_metrics.extend(req_metrics)
                     row['requests'].append(dict(result,id=case['id']));save(folder/'partial.json',row)
                     if plan.get('capture_each_request'):
                         from tools.strata.engine_log import capture_engine_log
                         detail=folder/f'request-{number}';st,tk=capture_engine_log(host.installation,model,request_offset,detail,host)
+                        if not st:
+                            st=parse_metrics_requests(req_metrics) if req_metrics else parse_stream_timings(result.get('stream_timings'))
+                            tk=sum_engine_tokens(st)
+                        if req_metrics:save(detail/'metrics-requests.json',req_metrics)
                         save(detail/'engine-stages.json',st);save(detail/'engine-counts.json',tk)
                     print(json.dumps({'instance':label,'request':case['id'],'event':'closed','pass':result['pass'],
                                       'work_seconds':result['work_seconds'],'actual_calls':result['calls']}),flush=True)
                     if result.get('timeout') or result.get('deadline_reached'):
                         row['remaining_requests_not_executed']='Work deadline; stop/cancel before issuing more work';break
+                if last_metrics_snap is not None:save(folder/'metrics-snapshot.json',last_metrics_snap)
             finally:
                 # Includes counters flushed by the stop/cancellation; never snapshot before stop.
                 stopped,stages,tokens=stop_and_capture_engine_log(owner,host.installation,model,offset,folder,host)
+                if not stages:
+                    if instance_metrics:
+                        stages=parse_metrics_requests(instance_metrics);row['token_source']='strata-metrics'
+                    else:
+                        timings=[t for r in row['requests'] for t in r.get('stream_timings',[])]
+                        stages=parse_stream_timings(timings)
+                        if stages:row['token_source']='stream-timings'
+                    tokens=sum_engine_tokens(stages)
                 save(folder/'stop.json',stopped)
                 work=sum(r['work_seconds']for r in row['requests']);row.update(tokens=tokens,internal_stages=len(stages),
                     review_work_seconds=work,frontend_requests=sum(r['calls']for r in row['requests']),
