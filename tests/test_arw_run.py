@@ -54,5 +54,37 @@ class RunTests(unittest.TestCase):
         self.assertEqual((result['status'], seen), ('succeeded', [process]))
         self.assertGreaterEqual(seconds, 0)
 
+    def test_arw_model_name_matches_every_catalog_slug_suffix(self):
+        from src.model_process import MODELS, model_slug
+        for model in MODELS:
+            alias = arw_run.arw_model_name(model)
+            self.assertTrue(model_slug(model).endswith('-' + alias.lower()), (model, alias))
+
+    def test_strata_install_view_symlinks_legacy_and_aliases_qwen4_deployment(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('legacy', 'qwen4'):
+                inst = root / name
+                (inst / 'config/prompts').mkdir(parents=True)
+                (inst / 'config/frontend.json').write_text(json.dumps({'listen_address': '127.0.0.1', 'port': 8000}))
+                (inst / 'config/prompts/compact-prompt.txt').write_text('compact')
+            (root / 'legacy/config/deployment.json').write_text(json.dumps({'models': ['IQ3_XXS']}))
+            arw_run.strata_install_view(root / 'legacy', root / 'legacy-view', '127.0.0.1')
+            self.assertTrue((root / 'legacy-view/config/deployment.json').is_symlink())
+            (root / 'qwen4/config/deployment.json').write_text(json.dumps({
+                'models': ['QWEN4_UD_IQ4_XS'],
+                'context_tiers': {'QWEN4_UD_IQ4_XS': [{'context_window': 206584, 'auto_compact_token_limit': 150000}]},
+                'model_overrides': {'QWEN4_UD_IQ4_XS': {'qwen4_loop': None}},
+            }))
+            arw_run.strata_install_view(root / 'qwen4', root / 'qwen4-view', '127.0.0.1')
+            view_dep = root / 'qwen4-view/config/deployment.json'
+            self.assertFalse(view_dep.is_symlink())
+            self.assertTrue((root / 'qwen4-view/config/prompts/compact-prompt.txt').is_symlink())
+            parsed = json.loads(view_dep.read_text())
+            self.assertEqual(parsed['models'], ['UD-IQ4_XS'])
+            self.assertIn('UD-IQ4_XS', parsed['context_tiers'])
+            self.assertIn('UD-IQ4_XS', parsed['model_overrides'])
+
 
 if __name__ == '__main__':unittest.main()

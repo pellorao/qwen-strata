@@ -63,11 +63,24 @@ def paths(work):
             'codex_home': work / 'codex-home'}
 
 
+def arw_model_name(model):
+    """Name written into ARW's private deployment view so pinned ARW matches `slug.endswith('-' + name.lower())`."""
+    slug = model_slug(model)
+    if slug.endswith('-' + model.lower()):
+        return model
+    if slug.startswith('qwen4-35b-a3b-'):
+        alias = slug.removeprefix('qwen4-35b-a3b-').upper()
+        if slug.endswith('-' + alias.lower()):
+            return alias
+    raise ValueError(f'Cannot map {model} to a pinned-ARW suffix from slug {slug}')
+
+
 def strata_install_view(installation, view, gateway):
     """What ARW reads of the installation (config/frontend.json, config/deployment.json, the compact prompt), as a
     directory of its own.  The installation's frontend.json names the adapter (`listen_interface`) and the project's
     callers take the WSL default gateway; the pinned ARW wants `listen_address`, so the view adds it when missing.
-    Every other file is a link to the installation's own, byte for byte."""
+    For Qwen4 models whose catalog slugs use `qwen4-35b-a3b-<suffix>` instead of `-qwen4_<suffix>`, the private
+    deployment view aliases model keys to the matching suffix so pinned ARW resolves the tier without editing ARW."""
     installation, view = Path(installation), Path(view)
     if view.exists():
         shutil.rmtree(view)
@@ -78,8 +91,20 @@ def strata_install_view(installation, view, gateway):
             raise ValueError('No WSL default gateway to use as the frontend address')
         frontend['listen_address'] = gateway
     (view / 'config/frontend.json').write_text(json.dumps(frontend, indent=2) + '\n')
-    for relative in ('config/deployment.json', 'config/prompts/compact-prompt.txt'):
-        (view / relative).symlink_to(installation / relative)
+    deployment_src = installation / 'config/deployment.json'
+    deployment = json.loads(deployment_src.read_text(encoding='utf-8')) if deployment_src.is_file() else {}
+    models = deployment.get('models') or []
+    aliases = {m: arw_model_name(m) for m in models if arw_model_name(m) != m}
+    if aliases:
+        deployment['models'] = [aliases.get(m, m) for m in models]
+        for field in ('context_tiers', 'model_overrides', 'model_environment', 'model_request_defaults'):
+            if isinstance(deployment.get(field), dict):
+                deployment[field] = {aliases.get(k, k): v for k, v in deployment[field].items()}
+        (view / 'config/deployment.json').write_text(json.dumps(deployment, indent=2) + '\n')
+        (view / 'config/prompts/compact-prompt.txt').symlink_to(installation / 'config/prompts/compact-prompt.txt')
+    else:
+        for relative in ('config/deployment.json', 'config/prompts/compact-prompt.txt'):
+            (view / relative).symlink_to(installation / relative)
     return frontend
 
 

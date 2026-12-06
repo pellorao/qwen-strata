@@ -281,6 +281,17 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaises(OSError):
             model_process.configuration({}, 8100)
 
+    def test_qwen4_slug_suffix_resolves_to_the_served_model(self):
+        (model_process.ROOT / 'config/deployment.json').write_text(json.dumps({'models': ['QWEN4_UD_IQ4_XS']}))
+        (model_process.ROOT / 'config/qwen4_ud_iq4_xs-prebuilt.json').write_text(json.dumps({
+            'args': ['--ctx-size', '206584'],
+            'context_tiers': [{'context_window': 206584, 'auto_compact_token_limit': 150000}]}))
+        self.assertEqual(model_process.configuration({'model': 'UD-IQ4_XS'}, 8100)[0], 'QWEN4_UD_IQ4_XS')
+        self.assertEqual(model_process.configuration({'model': 'QWEN4_UD_IQ4_XS'}, 8100)[0], 'QWEN4_UD_IQ4_XS')
+        for other in ('IQ3_XXS', 'UD-Q4_K_XL'):
+            with self.assertRaisesRegex(ValueError, 'serves only QWEN4_UD_IQ4_XS'):
+                model_process.configuration({'model': other}, 8100)
+
     def test_fit_max_tokens_defaults_on_and_explicit_false_is_kept(self):
         self.assertIs(model_process.configuration({}, 8100)[1]['fit_max_tokens'], True)
         self.assertIs(model_process.configuration({'fit_max_tokens': False}, 8100)[1]['fit_max_tokens'], False)
