@@ -103,14 +103,24 @@ def served_models():
     return models
 
 
+def resolve_served_model(requested, models):
+    """Return the served model matching `requested` directly or via its catalog-slug suffix."""
+    if requested in models:
+        return requested
+    if isinstance(requested, str) and requested:
+        suffix = '-' + requested.lower()
+        matches = [m for m in models if model_slug(m).endswith(suffix)]
+        if len(matches) == 1:
+            return matches[0]
+    raise ValueError(f'This installation serves only {", ".join(models)}; other installed quantizations are not served.')
+
+
 def configuration(options, model_port):
     """Validate start options; return (model, native run config, env, reasoning defaults)."""
     if not isinstance(options, dict) or set(options) - START_OPTIONS:
         raise ValueError('Unknown model start option.')
     models = served_models()
-    model = options.get('model', models[0])
-    if model not in models:
-        raise ValueError(f'This installation serves only {", ".join(models)}; other installed quantizations are not served.')
+    model = resolve_served_model(options.get('model', models[0]), models)
     config = json.loads((ROOT / f'config/{model.lower()}-prebuilt.json').read_text(encoding='utf-8'))
     config['port'], config['host'] = model_port, '127.0.0.1'
     args = config['args']
