@@ -34,6 +34,7 @@ v1 Reviewer benchmark（冻结 ARW 760007c、套件材料、评分 r8.x、多模
 
 
 - Strata 0.2.x 不用官方安装程序和 `install.ps1`，继续“标签源码 ZIP + 预编译引擎（cuda13 tar.gz）”，由 `upgrade_release` 核验 feed 与引擎清单的 Ed25519 签名；0.2.2 起工具调用解析与 sm_86 解码开关表行为有变，此后的测量不与 0.1.45 结果直接比较（2026-10-22，Main 与独立审查一致）：[升级报告](reports/v0.2.2/upgrade.md)。
+- 淘汰 Qwen4-35B-A3B（已彻底清理 `UD-Q4_K_XL`、`UD-IQ4_XS` 与循环适配器等全部权重与专属包，累计释放 54.65 GiB），继续维持 Qwen3.8-Flash-Next (IQ3_XXS) 为唯一对外生产模型，永不开启 `--loop-passes`；`UD-IQ4_XS` 在 `temperature=0.0` 下盲裁 ARW Spec Readiness 均分为 0.197 ± 0.059（n=3，对比 `IQ3_XXS` 的 0.529 ± 0.022 与 `temperature=1.0` 的 0.399 ± 0.071），4 道跨文档冲突题仍为 0/12，触发用户 D9 刚性止损（2026-12-07，用户决定 D9）：[t=0 复测与止损报告](reports/qwen4-35b-eval/t0-retest.md) · [Stage 3 报告](reports/qwen4-35b-eval/summary.md)。
 - Git 分支与本机安装使用约定见 [AGENTS.md](AGENTS.md#git-and-installation)（2026-11-17，用户决定）。
 - 新报告路径约定见[本机安装说明](docs/local-installation.md#agent-与额度)（2026-10-30，用户决定）。
 - 只对外提供一个模型：IQ3_XXS（8 维调参结果为默认值，2026-10-11），Q2_0、IQ2_XS 权重保留，默认不再运行或测试，除非用户提出专门针对它们的任务（走部署 `--condition`，结束后普通部署恢复）；维护基线 = 本机唯一对外模型 + 部署默认值，不再单独成文件（B1）（2026-10-19，用户决定 + 独立审查，本机已部署，安全门按新源重跑通过）：[报告](reports/v0.1.45/single-model/summary.md)、[历史工作](docs/work-history.md#只对外一个模型维护基线退役2026-10-19)、[本机调参](docs/calibration/installation.md)。
