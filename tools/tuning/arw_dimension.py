@@ -55,7 +55,7 @@ def flag_values(started):
             for i, w in enumerate(words) if w.startswith('--')}
 
 
-def verify_effect(log, environment_rows, condition, configuration, checks, service_log=''):
+def verify_effect(log, environment_rows, condition, configuration, checks, service_log='', installation_root=None):
     """Compare one cold start's engine log and process environment with the deployed condition.
 
     log_present / log_absent also search the service log, where the native sampling trace lands."""
@@ -79,6 +79,24 @@ def verify_effect(log, environment_rows, condition, configuration, checks, servi
     for key, value in condition.get('request_defaults', {}).items():
         if installed.get(key) != value:
             problems.append(f'request default {key}: installed {installed.get(key)!r}, condition deploys {value!r}')
+    for key, value in condition.get('model_settings', {}).items():
+        if value is None:
+            if key in configuration and configuration[key] is not None:
+                problems.append(f'model setting {key}: installed {configuration[key]!r}, condition deploys None')
+            continue
+        actual = configuration.get(key)
+        if installation_root is not None and isinstance(value, str):
+            expected = value.replace('${INSTALL_ROOT}', installation_root)
+            mismatch = type(actual) is not str or actual != expected
+        elif isinstance(value, str) and '${INSTALL_ROOT}' in value:
+            expected = value
+            pattern = re.escape(value).replace(re.escape('${INSTALL_ROOT}'), r'.+')
+            mismatch = type(actual) is not str or '${INSTALL_ROOT}' in actual or not re.fullmatch(pattern, actual)
+        else:
+            expected = value
+            mismatch = type(actual) is not type(expected) or actual != expected
+        if mismatch:
+            problems.append(f'model setting {key}: installed {actual!r}, condition deploys {expected!r}')
     wanted = {k: None if v is None else str(v) for k, v in condition.get('model_environment', {}).items()}
     # an engine ARW already stopped leaves only the log lines as evidence
     if wanted and len(environment_rows) > 1:
@@ -127,10 +145,10 @@ def run(plan_path, dimension_id, out, work, limit=None):
         condition, digest = conditions[name]
         folder = out / f'{slot + 1:02d}-{name}'
         checks = dimension['conditions'][name]
-        arw_run.init(work, context_window=checks.get('context_window'))
         deployed = deploy(condition=(condition, digest))
         folder.mkdir(parents=True, exist_ok=True)
         save(folder / 'deploy.json', deployed)
+        arw_run.init(work, context_window=checks.get('context_window'))
         host = MeasurementHost(condition=condition)
         if 'expert_profile_sha256' in checks and host.profile_sha256(plan['model']) != checks['expert_profile_sha256']:
             raise RuntimeError(name + ': installed expert profile differs from the frozen one')
@@ -138,7 +156,7 @@ def run(plan_path, dimension_id, out, work, limit=None):
         started = datetime.now().isoformat(timespec='seconds')
         try:
             measure.run_cell(work, plan['scenario'], folder / 'cell', dimension.get('instances_per_slot', 1),
-                             plan.get('effort', arw_run.EFFORT))
+                             plan.get('effort', arw_run.EFFORT), model=plan['model'])
             error = None
         except RuntimeError as exc:
             error = str(exc)
@@ -150,7 +168,8 @@ def run(plan_path, dimension_id, out, work, limit=None):
         (folder / 'service-log-since-deploy.txt').write_text(service_log)
         environment = host.engine_environment(condition.get('model_environment', {})) \
             if condition.get('model_environment') else []
-        effect = verify_effect(log, environment, condition, host.configuration(plan['model']), checks, service_log)
+        effect = verify_effect(log, environment, condition, host.configuration(plan['model']), checks, service_log,
+                               installation_root=str(host.windows_root))
         records.append({'slot': slot, 'condition': name, 'condition_sha256': digest, 'folder': str(folder),
                         'started': started, 'error': error, 'model_configuration_sha256': deployed['model_configuration_sha256'],
                         'effect': effect})

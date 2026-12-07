@@ -61,11 +61,11 @@ def run_block(plan_path, out, work, round_number, condition_name, scored, warmup
     condition, digest = conditions[condition_name]
     folder = out / 'blocks' / f'r{round_number}-{condition_name}'
     folder.mkdir(parents=True)
-    arw_run.init(work, context_window=checks.get('context_window'))
     wait_lease_free(out / 'controller', out)
     log(out, f'{folder.name}: deploy condition {condition_name} (sha {digest[:12]})')
     deployed = deploy(condition=(condition, digest))
     dim.save(folder / 'deploy.json', deployed)
+    arw_run.init(work, context_window=checks.get('context_window'))
     host = MeasurementHost(condition=condition)
     offset, service_offset = host.log_offset(plan['model']), host.log_offset()
     started = datetime.now().isoformat(timespec='seconds')
@@ -74,7 +74,7 @@ def run_block(plan_path, out, work, round_number, condition_name, scored, warmup
     error = None
     try:
         cell = measure.run_cell(work, plan['scenario'], folder / 'cell', total, plan.get('effort', arw_run.EFFORT),
-                                 max_starts=BLOCK_STARTS_PER_6H)
+                                 max_starts=BLOCK_STARTS_PER_6H, model=plan['model'])
     except RuntimeError as exc:
         error, cell = str(exc), []
     finally:
@@ -84,7 +84,8 @@ def run_block(plan_path, out, work, round_number, condition_name, scored, warmup
     service_log = host.log_bytes_since(None, service_offset).decode(errors='replace')
     (folder / 'service-log-since-deploy.txt').write_text(service_log)
     environment = host.engine_environment(condition.get('model_environment', {})) if condition.get('model_environment') else []
-    effect = dim.verify_effect(engine_log, environment, condition, host.configuration(plan['model']), checks, service_log)
+    effect = dim.verify_effect(engine_log, environment, condition, host.configuration(plan['model']), checks, service_log,
+                               installation_root=str(host.windows_root))
     valid = [r['name'] for r in cell if r['valid']]
     record = {'round': round_number, 'condition': condition_name, 'condition_sha256': digest, 'folder': str(folder),
               'started': started, 'warmup': warmup, 'warmup_instances': valid[:warmup], 'scored_instances': valid[warmup:],
