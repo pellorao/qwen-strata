@@ -129,5 +129,112 @@ class EffectTests(unittest.TestCase):
                 checked = check(plan_path)
         self.assertEqual(checked['res']['flags_default_to_condition'], {'--resident-experts': (False, True)})
 
+    def test_model_settings_must_match_condition(self):
+        log = STARTED.format(spec=4)
+        cond_off = {'id': 'loop-off', 'model': 'QWEN4_UD_IQ4_XS',
+                    'model_settings': {'qwen4_loop': None, 'qwen4_mtp_mode': 'auto', 'loop_direct_t1': False}}
+        installed = dict(self.configuration, qwen4_mtp_mode='auto', loop_direct_t1=False)
+        self.assertTrue(verify_effect(log, [], cond_off, installed, {})['ok'])
+        stale_loop = dict(installed, qwen4_loop='D:\\Strata\\Loop.safetensors')
+        self.assertIn('model setting qwen4_loop', verify_effect(log, [], cond_off, stale_loop, {})['problems'][0])
+        bad_bool = dict(installed, loop_direct_t1=0)
+        self.assertIn('model setting loop_direct_t1', verify_effect(log, [], cond_off, bad_bool, {})['problems'][0])
+        cond_path = {'id': 'loop-on', 'model': 'QWEN4_UD_IQ4_XS',
+                     'model_settings': {'qwen4_loop': '${INSTALL_ROOT}\\data\\Loop.safetensors'}}
+        rendered = dict(self.configuration, qwen4_loop='D:\\Strata\\data\\Loop.safetensors')
+        self.assertTrue(verify_effect(log, [], cond_path, rendered, {}, installation_root='D:\\Strata')['ok'])
+        self.assertTrue(verify_effect(log, [], cond_path, rendered, {})['ok'])
+        unrendered = dict(self.configuration, qwen4_loop='${INSTALL_ROOT}\\data\\Loop.safetensors')
+        self.assertFalse(verify_effect(log, [], cond_path, unrendered, {})['ok'])
+        wrong_root = verify_effect(log, [], cond_path, rendered, {}, installation_root='E:\\Other')
+        self.assertIn('model setting qwen4_loop', wrong_root['problems'][0])
+
+    def test_dimension_and_blocks_deploy_before_init_and_pass_plan_model(self):
+        import types
+        from unittest import mock
+        from tools.tuning import arw_blocks, arw_dimension
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'conditions').mkdir()
+            cond = {'id': 'iq4xs-off', 'model': 'QWEN4_UD_IQ4_XS', 'model_settings': {'qwen4_loop': None}}
+            (root / 'conditions' / 'iq4xs-off.json').write_text(json.dumps(cond), encoding='utf-8')
+            plan_path = root / 'plan.json'
+            plan_path.write_text(json.dumps({
+                'schema': 'arw-dimension-v2',
+                'model': 'QWEN4_UD_IQ4_XS',
+                'scenario': 'spec-readiness',
+                'effort': 'high',
+                'dimensions': [{'id': 'loop', 'conditions': {'iq4xs-off': {}}, 'default': 'iq4xs-off',
+                                'schedule': ['iq4xs-off'], 'instances_per_slot': 1}],
+            }), encoding='utf-8')
+
+            def run_harness(runner):
+                events = []
+
+                class FakeHost:
+                    windows_root = 'D:\\Strata'
+
+                    def __init__(self, condition=None):
+                        self.condition = condition
+
+                    def controller(self, folder):
+                        return types.SimpleNamespace(call=lambda path, timeout=15: {'lease': 'free'})
+
+                    def log_offset(self, model=None):
+                        return 0
+
+                    def log_bytes_since(self, model, offset):
+                        return b'engine started: strata.exe\n' if model else b''
+
+                    def configuration(self, model):
+                        return {'args': []}
+
+                fake_arw_run = types.SimpleNamespace(
+                    EFFORT='high',
+                    init=lambda work, context_window=None: events.append(('init', context_window)),
+                    stop=lambda work: events.append(('stop',)),
+                )
+                fake_measure = types.SimpleNamespace(
+                    run_cell=lambda work, scenario, out, count, effort, **kw: (
+                        events.append(('run_cell', kw.get('model'))),
+                        [{'name': 'a1', 'valid': True}],
+                    )[1]
+                )
+                fake_deploy = types.SimpleNamespace(
+                    deploy=lambda condition=None: (
+                        events.append(('deploy', condition[0]['model'])),
+                        {'model_configuration_sha256': {'config/qwen4_ud_iq4_xs-prebuilt.json': 'abc'}},
+                    )[1]
+                )
+                fake_host_mod = types.SimpleNamespace(MeasurementHost=FakeHost)
+                with mock.patch.dict('sys.modules', {
+                    'tools.arw.measure': fake_measure,
+                    'tools.arw.run': fake_arw_run,
+                    'tools.ops.deploy': fake_deploy,
+                    'tools.ops.measurement_host': fake_host_mod,
+                }), mock.patch('tools.arw.measure', fake_measure, create=True), \
+                        mock.patch('tools.arw.run', fake_arw_run, create=True):
+                    runner(events)
+                return events
+
+            dim_events = run_harness(lambda e: arw_dimension.run(
+                plan_path, 'loop', root / 'dim-out', root / 'work'))
+            self.assertEqual(dim_events, [
+                ('deploy', 'QWEN4_UD_IQ4_XS'),
+                ('init', None),
+                ('run_cell', 'QWEN4_UD_IQ4_XS'),
+                ('stop',),
+            ])
+
+            blk_events = run_harness(lambda e: arw_blocks.run_block(
+                plan_path, root / 'blk-out', root / 'work', 1, 'iq4xs-off', 1, warmup=0))
+            self.assertEqual(blk_events, [
+                ('deploy', 'QWEN4_UD_IQ4_XS'),
+                ('init', None),
+                ('run_cell', 'QWEN4_UD_IQ4_XS'),
+                ('stop',),
+            ])
+
 
 if __name__ == '__main__':unittest.main()

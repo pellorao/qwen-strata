@@ -100,7 +100,8 @@ def load_records(out):
     return json.loads(path.read_text()) if path.is_file() else []
 
 
-def run_cell(work, scenario, out, count, effort=arw_run.EFFORT, first=1, instance=arw_run.run_instance, max_starts=None):
+def run_cell(work, scenario, out, count, effort=arw_run.EFFORT, first=1, instance=arw_run.run_instance,
+             max_starts=None, model=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     expected = arw_run.expected_startup_sha()
@@ -111,15 +112,17 @@ def run_cell(work, scenario, out, count, effort=arw_run.EFFORT, first=1, instanc
     valid = sum(1 for r in records if r['valid'])
     number = max([first] + [int(r['name'][1:]) + 1 for r in records])
     streak = (None, 0)
-    with guard_runs.registered(f'qwen-strata/arw-{scenario}', 'codex', model=arw_run.model_id(), effort=effort,
-                               home=str(arw_run.paths(work)['codex_home'])):
+    with guard_runs.registered(f'qwen-strata/arw-{scenario}', 'codex', model=arw_run.model_id(model, work=work),
+                               effort=effort, home=str(arw_run.paths(work)['codex_home'])):
         while valid < count:
             name = f'a{number}'
             processes = []
             abort = killer(processes)
             watch = StartupWatch(expected, abort=abort)
             watch.start()
-            result, path, seconds = instance(work, scenario, name, session=session, effort=effort, started=abort.register)
+            extra = {'model': model} if model is not None else {}
+            result, path, seconds = instance(work, scenario, name, session=session, effort=effort,
+                                             started=abort.register, **extra)
             watch.stopped.set()
             if watch.binding is not None:
                 save(out / 'binding.json', watch.binding)
@@ -179,6 +182,7 @@ def main():
     parser.add_argument('--provisional', choices=('lower', 'upper'), help='only score the saved instances without judging')
     parser.add_argument('--effort', default=arw_run.EFFORT)
     parser.add_argument('--first', type=int, default=1, help='number of the first instance (a<N>), to resume')
+    parser.add_argument('--model', help='Served model key or catalog slug (default: work catalog or repo default)')
     args = parser.parse_args()
     if args.provisional:
         print(json.dumps(provisional(args.work, args.out, args.provisional, args.scenario)))
@@ -186,7 +190,7 @@ def main():
     if not args.count:
         parser.error('--count is required to run')
     try:
-        run_cell(args.work, args.scenario, args.out, args.count, args.effort, args.first)
+        run_cell(args.work, args.scenario, args.out, args.count, args.effort, args.first, model=args.model)
     finally:
         arw_run.stop(args.work)
 

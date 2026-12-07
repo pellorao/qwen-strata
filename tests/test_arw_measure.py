@@ -78,6 +78,29 @@ class CellTests(unittest.TestCase):
             cell(tmp, [result(True)], count=1, work=work, guard=guard)
             self.assertEqual(guard.registered.call_args.kwargs['home'], str(measure.arw_run.paths(work)['codex_home']))
 
+    def test_cell_forwards_explicit_model_to_guard_and_instance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / 'work'
+            guard = mock.MagicMock()
+            seen = []
+
+            def instance(w, scenario, name, session=None, effort=None, started=None, model=None):
+                seen.append(model)
+                path = Path(tmp) / name
+                path.mkdir()
+                (path / 'score.json').write_text('{}')
+                return result(True), path, 5.0
+
+            with mock.patch.object(measure, 'guard_runs', guard), \
+                    mock.patch.object(measure.arw_run, 'served_model', return_value='IQ3_XXS') as served, \
+                    mock.patch.object(measure.arw_run, 'expected_startup_sha', return_value='x'), \
+                    mock.patch.object(measure, 'StartupWatch', NoWatch), mock.patch('builtins.print'):
+                measure.run_cell(work, 'spec-readiness', Path(tmp) / 'out', 1, instance=instance,
+                                 model='QWEN4_UD_IQ4_XS')
+            served.assert_not_called()
+            self.assertEqual(guard.registered.call_args.kwargs['model'], 'qwen4-35b-a3b-ud-iq4_xs')
+            self.assertEqual(seen, ['QWEN4_UD_IQ4_XS'])
+
 
 def wait_binding(watch):
     for _ in range(100):

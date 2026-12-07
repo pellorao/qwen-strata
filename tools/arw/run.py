@@ -23,7 +23,7 @@ import time
 import urllib.request
 
 from tools.arw import pin as arw_pin
-from src.model_process import model_slug
+from src.model_process import MODEL_SLUGS, model_slug
 from tools.ops.deployment_source import frontend_base, served_model, wsl_gateway
 from tools.ops.measurement_host import MeasurementHost
 from src.startup_instructions import startup_prompt_bytes
@@ -170,13 +170,21 @@ def init(work, context_window=None):
             'installation': str(installation), 'frontend': frontend}
 
 
-def model_id():
-    """ARW model id (catalog slug) of the one model the installation serves."""
+def model_id(model=None, work=None):
+    """ARW model id (catalog slug) of `model`, `work`'s cached catalog, or the repo default."""
+    if model is not None:
+        return model_slug(model) if model in MODEL_SLUGS else model
+    if work is not None:
+        cache = paths(work)['codex_home'] / 'models_cache.json'
+        if cache.is_file():
+            models = json.loads(cache.read_text(encoding='utf-8')).get('models') or []
+            if len(models) == 1 and models[0].get('slug'):
+                return models[0]['slug']
     return model_slug(served_model())
 
 
-def settings(model=None, effort=EFFORT):
-    model = model or model_id()
+def settings(model=None, effort=EFFORT, work=None):
+    model = model_id(model, work=work)
     return {'model': model, 'modelProvider': PROVIDER, 'reasoningEffort': effort, 'serviceTier': 'default'}
 
 
@@ -200,7 +208,7 @@ def parse_result(stdout):
     return {'status': 'failed', 'stage': 'parse', 'stdout': stdout[-300:]}
 
 
-def run_instance(work, scenario, name, session='qs-arw', effort=EFFORT, popen=subprocess.Popen, started=None):
+def run_instance(work, scenario, name, session='qs-arw', effort=EFFORT, popen=subprocess.Popen, started=None, model=None):
     """One ARW instance; its directory is `<checkout>/.tmp/codex/<session>/<name>` (the Skill's layout: the recovery
     records must stay inside the session's temporary directory).  `started(process)` is called once the process runs, so
     a caller can stop it.  Returns (ARW result, instance directory, seconds)."""
@@ -210,7 +218,7 @@ def run_instance(work, scenario, name, session='qs-arw', effort=EFFORT, popen=su
         raise ValueError(f'{instance} exists; instance directories are new paths')
     instance.parent.mkdir(parents=True, exist_ok=True)
     began = time.monotonic()
-    process = popen(run_command(checkout, scenario, instance, settings(effort=effort)), cwd=checkout,
+    process = popen(run_command(checkout, scenario, instance, settings(model=model, effort=effort, work=work)), cwd=checkout,
                     env=environment(work, session), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, text=True, start_new_session=True)
     if started is not None:
@@ -256,6 +264,7 @@ def main():
     parser.add_argument('--scenario', choices=sorted(SCENARIOS))
     parser.add_argument('--name')
     parser.add_argument('--effort', default=EFFORT)
+    parser.add_argument('--model', help='Served model key or catalog slug (default: work catalog or repo default)')
     args = parser.parse_args()
     if args.command == 'init':
         result = init(args.work)
@@ -265,7 +274,8 @@ def main():
     elif args.command == 'stop':
         result = {'stopped_pid': stop(args.work)}
     else:
-        result, instance, seconds = run_instance(args.work, args.scenario, args.name, effort=args.effort)
+        result, instance, seconds = run_instance(args.work, args.scenario, args.name, effort=args.effort,
+                                                 model=args.model)
         result.update(instance=str(instance), seconds=round(seconds))
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
 
