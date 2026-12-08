@@ -69,7 +69,7 @@
 | `MODULE-DESIGN-DEPENDENCIES-DATA-FLOW` | 2 / 3 | 0.48 ± 0.04 | 0.50 ± 0.00 | 0.50 ± 0.00 | 0.50 ± 0.00 |
 | `MODULE-DESIGN-RATIONALE` | 3 / 2 | 0.21 ± 0.19 | 0.22 ± 0.19 | 0.00 ± 0.00 | 0.09 ± 0.16 |
 
-注：仅含 clean 样本的分域包含 `SPEC-READINESS-INPUTS`（0 / 3）、`SPEC-READINESS-CONCURRENCY`（0 / 5）与 `SPEC-READINESS-TRACEABILITY`（0 / 2），除 `r2_q4kxl_off` 在 `SPEC-READINESS-TRACEABILITY` 出现 1 例误报外，四臂其余槽位 clean 通过率均为 1.00。
+注：仅含 clean 样本的分域为 `SPEC-READINESS-INPUTS`（0 / 3）；除 `r2_q4kxl_off` 在 `SPEC-READINESS-REQUIREMENTS`（2 / 5）出现 1 例 clean 误报（该分域 clean 通过率 4/5）外，四臂其余各分域与槽位的 clean 通过率均为 1.00。
 
 ## 6. 逐实例明细（12 槽位 token、4 档速度、上下文、资源实测）
 
@@ -122,7 +122,7 @@
 
 ### Qwen4-35B 在盲测中落后 `IQ3_XXS` 的原因
 
-1. 跨文件深层架构推演容量差距（主因）：`IQ3_XXS`（~120B MoE 级模型）在需要贯通多个规范、架构与 ADR 文档的复合审阅域保持显著优势：`SPEC-READINESS-ADR-EVALUATION`（0.98 vs Qwen4 三臂均 0.00）、`SPEC-READINESS-RATIONALE`（0.82 vs 0.00–0.33）、`MODULE-DESIGN-SEAMS-ADAPTERS`（0.65 vs 0.00）、`MODULE-DESIGN-MODULES`（0.50 vs 0.00–0.17）。`QWEN4-35B-A3B` 对单文件或直接约束（如 `SPEC-READINESS-DEPENDENCIES` 0.62–0.78、`MODULE-DESIGN-CONTRACTS` 0.67–0.77）检出尚可，但较少识别跨模块隐含矛盾。
+1. 跨文件深层架构推演容量差距（主因）：`IQ3_XXS`（~120B MoE 级模型）在需要贯通多个规范、架构与 ADR 文档的复合审阅域保持显著优势：`SPEC-READINESS-ADR-EVALUATION`（0.98 vs Qwen4 三臂均 0.00）、`SPEC-READINESS-RATIONALE`（0.82 vs 0.00–0.33）、`MODULE-DESIGN-SEAMS-ADAPTERS`（0.65 vs 0.00）、`MODULE-DESIGN-MODULES`（0.50 vs 0.00–0.17）。`QWEN4-35B-A3B` 对单文件或直接约束（如 `SPEC-READINESS-REQUIREMENTS` 0.92–0.98、`MODULE-DESIGN-EXEMPTION` 0.61–1.00）检出尚可，但较少识别跨模块隐含矛盾。
 2. 探索广度收敛过早：`IQ3_XXS` 平均每次评审发起 58.7 次工具调用（77/39/60）交叉取证，而 `iq4xs_off` 仅发起 30.7 次工具调用（27/27/38）便结束评审。
 3. 防循环开关与高比特量化副作用：在 Qwen4-35B 上开启防循环反而诱发保守停滞并破坏 MTP 草稿命中（75.50% → 45.15%），虽然 12 槽均无重复工具循环，却丢失了 0.074 分；`Q4_K_XL` 增加约 3.9 GB 内存后并未提高深度审阅得分（0.284），说明瓶颈在 35B 总参数/激活架构的复杂语义整合能力，而非 4-bit 量化损失。
 
