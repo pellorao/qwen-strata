@@ -11,14 +11,14 @@
   "installation_default_unchanged": "IQ3_XXS",
   "pinned_arw_commit": "6ca23a9d5b9d1116a9690bbbc39b42a408b8df07",
   "blind_adjudication": {
-    "pooled_candidates": 2,
+    "pooled_candidates": 164,
     "anchor_pairs": 12,
     "anchor_exact_matches": 12,
     "anchor_rate": 1.0,
     "synthetic_negatives": 7,
     "synthetic_all_right": true,
     "round1_split_passed": true,
-    "round2_supplemental_resolutions": 1,
+    "round2_supplemental_resolutions": 2,
     "no_repair": true,
     "left_unadjudicated_across_all_12_slots": 0,
     "stale_decisions_across_all_12_slots": 0
