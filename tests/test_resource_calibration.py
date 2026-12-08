@@ -190,6 +190,79 @@ class ResourceCalibrationTests(unittest.TestCase):
             self.assertEqual(row_bad['status'], 'infrastructure-error-needs-impact-assessment')
             self.assertEqual(row_bad['error_type'], 'ValueError')
 
+    def test_run_case_cleanup_saves_stop_and_finishes_telemetry_on_metrics_error(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from unittest import mock
+        from tools.tuning.resource_calibration import ROOT, run_case
+
+        startup_sha = hashlib.sha256((ROOT / 'config' / 'prompts' / 'startup-instructions.txt').read_bytes()).hexdigest()
+
+        class FakeController:
+            def __init__(self, folder, status):
+                self.credential = folder / 'lease.json'
+                self._status = status
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def call(self, path, payload=None, timeout=None):
+                if path.startswith('/strata/metrics'):
+                    return {'requests': [{'id': 'req-1', 'prompt_tokens': None, 'prompt_ms': None, 'decode_ms': None}]}
+                if path.endswith('/chat/completions'):
+                    return {'choices': [{'finish_reason': 'stop', 'message': {'content': '[{"id":"a"}]'}}]}
+                return {'status': 'stopped'}
+            def start(self, **options):
+                return self._status, 0.1
+            def stop(self):
+                return {'status': 'stopped'}
+
+        class FakeHost:
+            def __init__(self, installation, status):
+                self.installation = installation
+                self._status = status
+            def controller(self, folder):
+                return FakeController(folder, self._status)
+            def log_offset(self, model):
+                return 0
+            def log_bytes_since(self, model, offset):
+                return b'engine started: strata.exe\n'
+
+        plan = {
+            'schema': 'conditions-v2',
+            'telemetry': {'interval_seconds': 1},
+            'baseline': {
+                'start_options': {'model': 'IQ3_XXS', 'engine_overrides': {}},
+                'request_options': {'chat': {}},
+            },
+            'prompt_binding': {'startup_sha256': startup_sha},
+            'per_logical_request_work_seconds_limit': 10,
+        }
+        workload = {
+            'schema_version': 3,
+            'cases': [{'id': 'c1', 'question': 'q', 'expected': [{'id': 'a'}]}],
+            'shared_prefix': '',
+        }
+        status = {
+            'status': 'running', 'model_pid': 123,
+            'native_health': {
+                'max_context': 156584,
+                'startup_instructions': {'path': 'config/prompts/startup-instructions.txt',
+                                         'enabled': True, 'sha256': startup_sha},
+            },
+        }
+        job = {'label': 'r1', 'condition': 'base', 'repetition': 1, 'overrides': {}, 'environment': {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / 'case'
+            with mock.patch('tools.metrics.host_telemetry.start', return_value={'pid': 999}) as start_mock, \
+                 mock.patch('tools.metrics.host_telemetry.finish', return_value={'stopped': True}) as finish_mock:
+                row = run_case(FakeHost(Path(tmp), status), plan, workload, job, folder)
+            start_mock.assert_called_once()
+            finish_mock.assert_called_once()
+            self.assertTrue((folder / 'stop.json').is_file())
+            self.assertEqual(row['status'], 'infrastructure-error-needs-impact-assessment')
+            self.assertEqual(row['error_type'], 'ValueError')
+
 
 class LongContextWorkloadTests(unittest.TestCase):
     def test_version1_is_unchanged_for_frozen_plans(self):

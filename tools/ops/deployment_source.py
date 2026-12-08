@@ -41,6 +41,7 @@ LANGUAGES = ('en', 'zh-CN')
 MANUAL_PARTS = {'readme': ('docs/installation-directory-readme', 'README'),
                 'manual': ('docs/installation-directory-manual', 'docs/manuals/caller-manual')}
 MANUAL_SAMPLING = ('temperature', 'top_p', 'top_k', 'presence_penalty')
+MANUAL_SAMPLING_DISPLAY = ('temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty', 'repetition_penalty')
 MANUAL_JOINER = {'en': ', ', 'zh-CN': '、'}
 
 
@@ -206,25 +207,38 @@ def manual_sections(project=None, language='en'):
     return {name: body.strip('\n') for name, body in zip(names, parts[2::2])}
 
 
+def effective_request_defaults(host, model):
+    """Effective request_defaults for `model`: shared installation defaults plus per-model and condition overrides."""
+    defaults = host.get('installation_defaults', {})
+    if model in QWEN4_MODELS:
+        request = {k: defaults[k] for k in QWEN4_SHARED_DEFAULT_KEYS if k in defaults}
+    else:
+        request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
+    request.update(host.get('model_request_defaults', {}).get(model, {}))
+    request.update(host.get('condition_request_defaults', {}).get(model, {}))
+    return request
+
+
 def render_manual(project=None, part='readme', language='en'):
     """One part of the caller manual for this installation in one language: every placeholder resolved from its data, none left over."""
     source = MANUAL_PARTS[part][0] + _suffix(language)
     host = load_host(project)
     model = host['models'][0]
-    tiers, defaults = host['context_tiers'].get(model), host.get('installation_defaults', {})
+    tiers, request = host['context_tiers'].get(model), effective_request_defaults(host, model)
     missing = [k for k in ('listen_interface', 'port') if not host.get(k)]
     missing += [] if tiers else [f'context_tiers.{model}']
-    missing += [f'installation_defaults.{k}' for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
-                                                       *MANUAL_SAMPLING) if k not in defaults]
+    missing += [f'request_defaults.{k}' for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
+                                                  *MANUAL_SAMPLING) if k not in request]
     if missing:
         raise ValueError('The installation lacks what the manual names: ' + ', '.join(missing))
+    sampling_keys = [k for k in MANUAL_SAMPLING_DISPLAY if k in request]
     values = {'base_url': f'http://<WSL-gateway>:{host["port"]}',
               'installation_wsl': wsl_path(host['installation_root']), 'model': model,
               'model_slug': model_slug(model),
               'context_window': tiers[0]['context_window'], 'auto_compact_token_limit': tiers[0]['auto_compact_token_limit'],
               'example_context_window': tiers[-1]['context_window'],
-              **{k: defaults[k] for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens')},
-              'sampling': MANUAL_JOINER[language].join(f'{k} {defaults[k]:g}' for k in MANUAL_SAMPLING)}
+              **{k: request[k] for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens')},
+              'sampling': MANUAL_JOINER[language].join(f'{k} {request[k]:g}' for k in sampling_keys)}
     values.update({'local.' + k: v for k, v in manual_sections(project, language).items()})
     template = (Path(project or ROOT) / source).read_text(encoding='utf-8')
     names = set(re.findall(r'\{\{([a-z_.]+)\}\}', template))
@@ -298,12 +312,7 @@ def model_configuration(model, project=None, condition=None):
             value.pop(key, None)
         else:
             value[key] = val.replace('${INSTALL_ROOT}', host['installation_root']) if isinstance(val, str) else val
-    if is_qwen4:
-        request = {k: defaults[k] for k in QWEN4_SHARED_DEFAULT_KEYS if k in defaults}
-    else:
-        request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
-    request.update(host.get('model_request_defaults', {}).get(model, {}))
-    request.update(host.get('condition_request_defaults', {}).get(model, {}))
+    request = effective_request_defaults(host, model)
     if request:
         value['request_defaults'] = request
     if not is_qwen4 and 'cpu_prefill_share' in defaults:

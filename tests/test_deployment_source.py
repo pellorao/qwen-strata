@@ -430,6 +430,22 @@ class ManualRenderingTests(unittest.TestCase):
         self.assertIn('temperature 0, top_p 1, top_k 20, presence_penalty 0', render_manual(self.root, 'manual', 'en'))
         self.assertIn('temperature 0、top_p 1、top_k 20、presence_penalty 0', render_manual(self.root, 'manual', 'zh-CN'))
 
+    def test_qwen4_manual_renders_model_request_defaults(self):
+        path = self.root/'config/installation.json'
+        value = json.loads(path.read_text(encoding='utf-8'))
+        value['models'] = ['QWEN4_UD_IQ4_XS']
+        value['context_tiers']['QWEN4_UD_IQ4_XS'] = [{'context_window': 131072, 'auto_compact_token_limit': 98304}]
+        value['installation_defaults'] = {
+            k: value['installation_defaults'][k]
+            for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens')
+        }
+        path.write_text(json.dumps(value), encoding='utf-8')
+        en = render_manual(self.root, 'manual', 'en')
+        zh = render_manual(self.root, 'manual', 'zh-CN')
+        self.assertIn('temperature 1, top_p 0.95, top_k 20, min_p 0, presence_penalty 0, repetition_penalty 1', en)
+        self.assertIn('temperature 1、top_p 0.95、top_k 20、min_p 0、presence_penalty 0、repetition_penalty 1', zh)
+        self.assertNotIn('presets temperature 0, top_p 1', en)
+
     def test_missing_data_or_paragraphs_are_refused(self):
         path = self.root/'config/installation.json'
         original = path.read_text(encoding='utf-8')
