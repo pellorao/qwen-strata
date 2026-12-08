@@ -412,23 +412,25 @@ def run_case(host,plan,workload,job,folder):
             finally:
                 # Includes counters flushed by the stop/cancellation; never snapshot before stop.
                 stopped,stages,tokens=stop_and_capture_engine_log(owner,host.installation,model,offset,folder,host)
-                if not stages:
-                    if instance_metrics:
-                        stages=parse_metrics_requests(instance_metrics);row['token_source']='strata-metrics'
-                    else:
-                        timings=[t for r in row['requests'] for t in r.get('stream_timings',[])]
-                        stages=parse_stream_timings(timings)
-                        if stages:row['token_source']='stream-timings'
-                    tokens=sum_engine_tokens(stages)
                 save(folder/'stop.json',stopped)
-                work=sum(r['work_seconds']for r in row['requests']);row.update(tokens=tokens,internal_stages=len(stages),
-                    review_work_seconds=work,frontend_requests=sum(r['calls']for r in row['requests']),
-                    engine_log_sha256=digest((folder/'engine-request-log.txt').read_bytes()),
-                    **engine_rates(stages),**task_rates(tokens,work))
-                save(folder/'engine-stages.json',stages)
-                if telemetry:
-                    from tools.metrics.host_telemetry import finish
-                    row['telemetry']=finish(host,telemetry,folder)
+                try:
+                    if not stages:
+                        if instance_metrics:
+                            stages=parse_metrics_requests(instance_metrics);row['token_source']='strata-metrics'
+                        else:
+                            timings=[t for r in row['requests'] for t in r.get('stream_timings',[])]
+                            stages=parse_stream_timings(timings)
+                            if stages:row['token_source']='stream-timings'
+                        tokens=sum_engine_tokens(stages)
+                    work=sum(r['work_seconds']for r in row['requests']);row.update(tokens=tokens,internal_stages=len(stages),
+                        review_work_seconds=work,frontend_requests=sum(r['calls']for r in row['requests']),
+                        engine_log_sha256=digest((folder/'engine-request-log.txt').read_bytes()),
+                        **engine_rates(stages),**task_rates(tokens,work))
+                    save(folder/'engine-stages.json',stages)
+                finally:
+                    if telemetry:
+                        from tools.metrics.host_telemetry import finish
+                        row['telemetry']=finish(host,telemetry,folder)
         row['ownership_returned']=True
         row['pass']=(row.get('load_facts')is not None if plan.get('probe_only')else
                      len(row['requests'])==len(cases) and (workload.get('schema_version')==3 or all(r['pass']for r in row['requests'])) and row['tokens'] is not None)
