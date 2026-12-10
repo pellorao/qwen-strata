@@ -29,10 +29,11 @@ def local_time(text):
     return moment.astimezone().replace(tzinfo=None) if moment.tzinfo else moment
 
 
-def summarize(engine_log, frontend_log, since, until=None, min_context=None, max_context=None):
+def summarize(engine_log, frontend_log, since, until=None, min_context=None, max_context=None, other_starts=None):
     """Aggregate engine records whose matched request completed in [since, until].
 
-    min_context/max_context keep only requests whose total input tokens (cached + uncached) lie in that range."""
+    min_context/max_context keep only requests whose total input tokens (cached + uncached) lie in that range.
+    other_starts bounds an engine run's end when another model started on the same frontend before the next start here."""
     until = until or datetime.max
     lines = engine_log.splitlines()
     starts = [(i, datetime.strptime(m.group(1), FORMAT)) for i, line in enumerate(lines)
@@ -41,9 +42,13 @@ def summarize(engine_log, frontend_log, since, until=None, min_context=None, max
         raise SummaryError('Engine log has no timestamped engine start; it may have been rotated')
     requests = [datetime.strptime(m.group(1), FORMAT) for line in frontend_log.splitlines()
                 if (m := REQUEST.match(line))]
+    other_starts = sorted(other_starts or ())
     chosen, unaligned, configs = [], 0, set()
     for n, (first, begin) in enumerate(starts):
         end_line, end = (starts[n + 1] if n + 1 < len(starts) else (len(lines), datetime.max))
+        later_other = [t for t in other_starts if begin < t < end]
+        if later_other:
+            end = later_other[0]
         if end <= since or begin > until:
             continue
         times = [t for t in requests if begin <= t < end]
@@ -93,20 +98,43 @@ def render(summary):
     return '\n'.join(f'{name}: {value}' for name, value in rows)
 
 
+def _other_engine_starts(engine_log_path):
+    """Collect `engine started` timestamps from sibling model engine logs so cross-model runs bound the window."""
+    starts = []
+    logs_dir = engine_log_path.parent
+    if not logs_dir.is_dir():
+        return starts
+    for sibling in sorted(logs_dir.glob('strata*.log')):
+        if sibling == engine_log_path:
+            continue
+        text = sibling.read_bytes().decode('utf-8', 'replace')
+        starts.extend(datetime.strptime(m.group(1), FORMAT) for line in text.splitlines()
+                      if (m := START.match(line)))
+    return starts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--since', required=True, help='ISO 8601 start of the window')
     parser.add_argument('--min-context', type=int, help='keep requests with at least this many total input tokens')
     parser.add_argument('--max-context', type=int, help='keep requests with at most this many total input tokens')
     parser.add_argument('--until', help='ISO 8601 end of the window (default: now)')
+    parser.add_argument('--model', help='model name to summarize (defaults to the host public model)')
     args = parser.parse_args()
     try:
         since, until = local_time(args.since), args.until and local_time(args.until)
+        from tools.ops.deploy import local_path
+        from tools.ops.deployment_source import model_configuration
         from tools.ops.measurement_host import MeasurementHost
         host = MeasurementHost()
-        engine = host.log_path(host.deployment['models'][0]).read_bytes().decode('utf-8', 'replace')
+        model = args.model or host.deployment['models'][0]
+        condition = None if model in host.deployment['models'] else {'id': 'engine-speed', 'model': model}
+        engine_log_path = local_path(model_configuration(model, condition=condition)['log'])
+        engine = engine_log_path.read_bytes().decode('utf-8', 'replace')
         frontend = host.frontend_log_path().read_bytes().decode('utf-8', 'replace')
-        print(render(summarize(engine, frontend, since, until, args.min_context, args.max_context)))
+        other_starts = _other_engine_starts(engine_log_path)
+        print(render(summarize(engine, frontend, since, until, args.min_context, args.max_context,
+                               other_starts=other_starts)))
     except SummaryError as error:
         raise SystemExit(f'engine_speed: {error}')
     except Exception as error:

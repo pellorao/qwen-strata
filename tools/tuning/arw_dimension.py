@@ -192,9 +192,13 @@ def check(plan_path):
     """No-model review: each condition rendered over the current host default, and what it changes."""
     from src.model_process import BOOL_FLAGS
     plan, dimensions, conditions = load_plan(plan_path)
-    default = model_configuration(plan['model'])
+    try:
+        host_default = model_configuration(plan['model'])
+    except ValueError:
+        host_default = None
     result = {}
     for dimension in dimensions.values():
+        default = host_default or model_configuration(plan['model'], condition=conditions[dimension['default']][0])
         for name in dimension['conditions']:
             condition, digest = conditions[name]
             rendered = model_configuration(plan['model'], condition=condition)

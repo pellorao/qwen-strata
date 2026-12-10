@@ -77,6 +77,46 @@ class EngineSpeedTests(unittest.TestCase):
         with self.assertRaises(SummaryError):
             local_time('yesterday')
 
+    def test_other_model_starts_bound_window_and_avoid_unaligned(self):
+        other_frontend = FRONTEND + '\n2026-11-09 06:35:00.000 10.0.0.1 "POST /strata/v1/responses HTTP/1.1" 200 -'
+        summary = summarize(ENGINE, other_frontend, datetime(2026, 11, 9, 6, 0, 0),
+                            datetime(2026, 11, 9, 7, 0, 0),
+                            other_starts=[datetime(2026, 11, 9, 6, 34, 0)])
+        self.assertEqual((summary['requests'], summary['unaligned']), (4, 0))
+
+    def test_main_uses_template_log_path_during_cross_model_deploy(self):
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = root / 'logs'
+            logs.mkdir()
+            engine_log = logs / 'strata-iq3_xxs.log'
+            engine_log.write_text(ENGINE, encoding='utf-8')
+            (logs / 'strata-qwen4.log').write_text('[strata] 2026-11-09 06:34:00 engine started: --serve\n',
+                                                  encoding='utf-8')
+            frontend_log = logs / 'frontend.log'
+            frontend_log.write_text(
+                FRONTEND + '\n2026-11-09 06:35:00.000 10.0.0.1 "POST /strata/v1/responses HTTP/1.1" 200 -',
+                encoding='utf-8',
+            )
+
+            class FakeHost:
+                deployment = {'models': ['IQ3_XXS']}
+
+                def frontend_log_path(self):
+                    return frontend_log
+
+            buf = io.StringIO()
+            with patch('tools.ops.measurement_host.MeasurementHost', return_value=FakeHost()), \
+                    patch('tools.ops.deployment_source.model_configuration', return_value={'log': str(engine_log)}), \
+                    patch('tools.ops.deploy.local_path', side_effect=lambda p: Path(p)), \
+                    patch.object(sys, 'argv', ['engine_speed', '--since', '2026-11-09T06:00:00',
+                                               '--until', '2026-11-09T07:00:00']), \
+                    patch('sys.stdout', buf):
+                engine_speed.main()
+            self.assertIn('unaligned records/requests: 0', buf.getvalue())
+
     def test_errors_never_leak_private_text(self):
         secret = '/mnt/c/private-install-root'
         with patch('tools.ops.measurement_host.load_host', side_effect=ValueError(secret)), \
