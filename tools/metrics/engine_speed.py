@@ -104,7 +104,7 @@ def _other_engine_starts(engine_log_path):
     logs_dir = engine_log_path.parent
     if not logs_dir.is_dir():
         return starts
-    for sibling in sorted(logs_dir.glob('strata*.log')):
+    for sibling in sorted(logs_dir.glob('*-prebuilt-engine.log')):
         if sibling == engine_log_path:
             continue
         text = sibling.read_bytes().decode('utf-8', 'replace')
