@@ -236,5 +236,31 @@ class EffectTests(unittest.TestCase):
                 ('stop',),
             ])
 
+    def test_check_cross_model_plan_uses_dimension_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'conditions').mkdir()
+            base = {'id': 'iq4xs-off', 'model': 'QWEN4_UD_IQ4_XS', 'model_settings': {'qwen4_loop': None}}
+            alt = {'id': 'iq4xs-t0', 'model': 'QWEN4_UD_IQ4_XS', 'request_defaults': {'temperature': 0.0}}
+            (root / 'conditions' / 'iq4xs-off.json').write_text(json.dumps(base), encoding='utf-8')
+            (root / 'conditions' / 'iq4xs-t0.json').write_text(json.dumps(alt), encoding='utf-8')
+            plan_path = root / 'plan.json'
+            plan_path.write_text(json.dumps({
+                'schema': 'arw-dimension-v2',
+                'model': 'QWEN4_UD_IQ4_XS',
+                'scenario': 'spec-readiness',
+                'effort': 'high',
+                'dimensions': [{'id': 'sampling', 'conditions': {'iq4xs-off': {}, 'iq4xs-t0': {}},
+                                'default': 'iq4xs-off', 'schedule': ['iq4xs-off', 'iq4xs-t0'],
+                                'instances_per_slot': 1}],
+            }), encoding='utf-8')
+            from unittest import mock
+            with mock.patch('tools.ops.deployment_source.load_private',
+                            return_value={'installation': {'installation_path': 'D:\\Strata'}}):
+                checked = check(plan_path)
+            self.assertFalse(checked['iq4xs-off']['changes_default'])
+            self.assertTrue(checked['iq4xs-t0']['changes_default'])
+            self.assertEqual(checked['iq4xs-t0']['request_defaults_default_to_condition']['temperature'], (1.0, 0.0))
+
 
 if __name__ == '__main__':unittest.main()

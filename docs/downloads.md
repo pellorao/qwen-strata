@@ -1,6 +1,6 @@
 # 下载与恢复清单
 
-本机已于 2026-11-28 安装 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。单个不超过1GB的文件可由助手下载；超过1GB的模型等由用户下载，来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
+本机已于 2026-12-06 升级至 Strata v0.2.28（通用引擎 `0.1.73`，`config/artifacts/strata-release.json` 提交 `a17ece0`）；`IQ3_XXS` 方案 A 150K 与 ARW Spec Readiness 最近一次正式门控基线仍为 2026-11-28 的 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。单个不超过1GB的文件可由助手下载；超过1GB的模型等由用户下载，来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
 
 探索下载的候选模型、分词器和配套文件统一放工程`.tmp/`；仅在确认需要采用后才进入`artifacts/`。工程长期保留公共来源、固定版本、大小、SHA及必要结果，临时缓存位置不表示已采用或已部署；清空临时目录后重新下载／准备。此规则同时适用于助手和提供给用户的探索下载路径。
 
@@ -12,7 +12,15 @@
 - 参考产物规格：pack 522,458,112 字节，SHA-256 `cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1`（与上游钉死值一致），对应安装目录 `data\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack` 加 `draft_vocab.bin`。总写盘约 1.2 GB 下载加 0.5 GB pack。
 - 注意：当前新机尚未下载该 pack；若未来需要恢复，可重新执行 `strata drafting fetch --data-dir <安装目录>\data`（若去掉模板的 `"drafting": "mtp"` 钉死且满足 Auto 条件，Auto 会改用 DFlash2）。
 
-## Strata v0.2.23（本机已安装）
+## Strata v0.2.28（本机已安装）
+
+2026-12-06 随 `strata/qwen4-35b-install`（提交 `a17ece0`）升级并写入 `config/artifacts/strata-release.json`。发布 `v0.2.28`（提交 `e654c31512de7dce66cd767c210ffb28d8e26fb9`，通用引擎 `0.1.73`，`build_id: 5fc48465d8f7+cuda13.0`；同期引入的 `strata-q4-lite 0.1.74` 已随 2026-12-07 用户决定 D9 淘汰 Qwen4-35B-A3B 停止使用）。
+
+- 引擎：[strata-engine-0.1.73-windows-x86_64-cuda-cuda13.tar.gz](https://github.com/Niko1221/Strata/releases/download/v0.2.28/strata-engine-0.1.73-windows-x86_64-cuda-cuda13.tar.gz)，`513439435` 字节，SHA256 `565f9ef08481ea807edc19f9ea6f9b30356758089c0eb2bf6265e84c3379b186`，清单 SHA `1ad0f33dbd81979715213d12f189ea67ec01c59887d0d1e73fa2a1c8f50d7f0e`。
+- 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.28.zip)，`56241895` 字节，SHA256 `4a80782ef1bf76d1c8599f30367faf4c609663f4b7c1135845a4d0c03f402595`。
+- 工程制品目录为 `artifacts/strata/0.2.28/`，`config/artifacts/strata-release.json` 已指向本版。
+
+## Strata v0.2.23（本机上一版，IQ3_XXS 方案 A 最近一次正式门控基线）
 
 2026-11-28 由 `strata/upgrade-v0223` 经 `direct-dl.py` 优先直连下载（物理网卡 `Ethernet` Class A/B，VPN 当日流量 `0 B`）并核对，同日装为生产。发布 `v0.2.23`（提交 `4560d03793482ef367294cfbd86a4df8d5679e72`，Control 与引擎 `0.1.70`），引擎 `build_id: ebda56cbaa19+cuda13.0`（支持 `sm_75`/`sm_86`/`sm_89`/`sm_120`/`compute_120`）。合计下载 `544,860,248` 字节（约 `544.9 MB`）。
 
