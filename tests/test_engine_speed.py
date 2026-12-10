@@ -91,10 +91,10 @@ class EngineSpeedTests(unittest.TestCase):
             root = Path(tmp)
             logs = root / 'logs'
             logs.mkdir()
-            engine_log = logs / 'strata-iq3_xxs.log'
+            engine_log = logs / 'iq3_xxs-prebuilt-engine.log'
             engine_log.write_text(ENGINE, encoding='utf-8')
-            (logs / 'strata-qwen4.log').write_text('[strata] 2026-11-09 06:34:00 engine started: --serve\n',
-                                                  encoding='utf-8')
+            (logs / 'qwen4_ud_iq4_xs-prebuilt-engine.log').write_text(
+                '[strata] 2026-11-09 06:34:00 engine started: --serve\n', encoding='utf-8')
             frontend_log = logs / 'frontend.log'
             frontend_log.write_text(
                 FRONTEND + '\n2026-11-09 06:35:00.000 10.0.0.1 "POST /strata/v1/responses HTTP/1.1" 200 -',
