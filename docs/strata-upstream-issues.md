@@ -61,3 +61,15 @@
 - **工程的处理**（2026-10-24，经独立审查）：`qwen-agent` 设 `ENABLE_TOOL_SEARCH=false`，所有工具以完整定义内联，与 Claude Code 2.1.303 相同（测量 runner `tools/reviewer/claude_headless.py` 同样设置）。前端不按工具名或 `defer_loading` 丢弃工具：前者是专门逻辑，后者会藏掉真实工具。
 - **Codex 侧同类机制**（2026-10-24，Codex 0.164.0 零模型抓包）：模型 catalog 的 `supports_search_tool: true` 时，Codex 把 MCP 工具延迟，请求里只有 `{"type":"tool_search","execution":"client"}`。Responses 接口 `serve/responses.py` 把 `tool_search` 归入托管工具丢弃（`HOSTED_TOOLS`），收到 `tool_search_call` 输入回 400，所以 MCP 工具到不了模型。Codex 没有 config 键或命令行开关，只有 catalog 字段。工程处理：`tools/ops/model_catalog.py` 的 `FACTS` 设 `supports_search_tool: False`，MCP 工具以 namespace 内联；无 MCP 时请求不变。ARW benchmark 的冻结 catalog 不改。`incremental_tools`、`skill_search` 对请求无影响。
 - **可以给上游的建议**：Messages 接口实现延迟加载：`defer_loading` 的工具不进模型的工具表，`tool_reference` 块展开为对应工具的定义；或至少在收到这两种内容时给出明确的不支持提示，而不是静默丢弃；Responses 接口同理，实现客户端 `tool_search` 或在 Codex 能感知的 catalog 里声明不支持。
+
+## 6. `strata-q4-lite` 0.1.74 在 `--info <trunk40-*.gguf> --kv` 探测时触发访问违例崩溃（已查明，本机已淘汰 Qwen4）
+
+- **环境**：本机，Windows 11（build 26300），Strata 0.2.28 携带的 `shape_engines\q4_lite\strata.exe`（`strata-q4-lite` 0.1.74，build `4b13772d7b0a+cuda13.0`，SHA256 `87f86389063049b389366ec0d80b038e5c95ce36265fac364828d2cde94eefe7`）。2026-12-06 至 2026-12-07 的 `Qwen4-35B-A3B` GGUF 评测（`UD-IQ4_XS`、`UD-Q4_K_XL`）。
+- **现象**：每次启动 `Qwen4-35B-A3B` GGUF 模型时，`C:\Users\Pello\AppData\Local\CrashDumps\` 都会新增一份约 225.4 MiB（236,341,120–236,378,938 字节）的 `strata.exe.<pid>.dmp`。2026-12-06 共写盘 13 份（约 3.07 GB，受 Windows WER 默认 `DumpCount=10` 限制留存 10 份）；2026-12-07 `t=0` 复测又新增 2 份并顶掉最早 2 份。
+- **只读转储头与日志核对**：10 份留存转储全部指向同一二进制与同一异常，且每份都在 `qwen4_ud_iq4_xs-prebuilt-engine.log`（8 次）或 `qwen4_ud_q4_k_xl-prebuilt-engine.log`（2 次）记录 `[strata] <ts> engine started:` 前 0–1 秒发生：
+  - 异常码：`0xc0000005`（`STATUS_ACCESS_VIOLATION`），参数 `['0x0', '0xffffffffffffffff']`（读取非规范地址）。
+  - 崩溃位置：`shape_engines\q4_lite\strata.exe+0x7ff891`（跨重启 ASLR 基址不同但偏移完全一致）。
+  - 存活时长：进程启动后 1–2 秒内崩溃（`user_s=0s`、`kernel_s=0s`）。
+- **触发路径**：本机模板 `qwen4_ud_*` 均含 `qwen4_mtp`，`runtime/Strata/serve/qwen4_kind.py` 的 `extra_args()` 在启动 `strata.exe --serve` 前调用 `probe(exe, args, cfg)`，执行 `strata.exe --info <trunk40-*.gguf> --kv`。该子进程崩溃后，`probe()` 静默吞掉非零退出码（返回 `None` 并仅在当前 Python 进程内缓存），随后仍正常拉起主引擎服务；而 `strata_control/childenv.py` 的 `quiet_crash_env()` 仅设置 `GGML_NO_BACKTRACE=1`，无法抑制 Windows WER 崩溃转储。因本仓 `src/model_process.py` 每次启动模型都拉起新的 `native_service.py`，`_PROBES` 每次重新变空，导致每次启动 Qwen4 GGUF 都会稳定触发一次 225.4 MiB 转储。
+- **影响范围与状态**：本机默认生产模型 `IQ3_XXS` 使用 `engine/strata.exe`，不走 `qwen4_kind.probe()`，留存转储中零份来自 `engine/strata.exe`。2026-12-07 按用户决定 D9 已淘汰并删除 `Qwen4-35B-A3B` 全系列权重（详见 [t0-retest.md](../reports/qwen4-35b-eval/t0-retest.md)），故当前生产路径不受影响；2026-12-13 已清理留存的 10 份陈旧 `.dmp`（释放 2,363,502,088 字节 / 2.2012 GiB）。
+- **可以给上游的建议**：修复 `strata-q4-lite` `0.1.74` 处理 `--info <trunk40-*.gguf> --kv` 时在 `+0x7ff891` 处的访问违例；在 Windows 上，`probe()` 对可预期失败的子进程探测或 `quiet_crash_env()` 可考虑调用 `SetErrorMode` 抑制无价值的 WER 崩溃转储，并在探测失败时记录一行日志而非静默忽略。
