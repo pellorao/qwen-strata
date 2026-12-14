@@ -49,6 +49,7 @@ Important decisions under AGENTS.md Hard Constraint 1 (freezing, changing defaul
 - Open a separate read-only session with a model and reasoning effort no lower than Main's. Under Codex use `codex exec --sandbox read-only` with model and `model_reasoning_effort` at least equal to the current session; under Claude Code use the Agent tool to launch a new agent; under Antigravity use `invoke_subagent` (`TypeName: "research"`, running in a read-only sandbox).
 - Hand the reviewer only the code, data, and problem itself, without Main's conclusion, to avoid anchoring.
 - The review session only gives its opinion and does not edit files; Main synthesizes both views and executes, recording both views and the outcome in the task's report.
+- When a change involves user-set measurement targets or design rules (AGENTS.md Hard Constraint 1), post a `decide` item on the status page (pushed per Push Notifications above) while advancing other unblocked work; if unanswered within 30 minutes, follow the independent review steps above, execute, and mark as pending user review.
 
 ## Quota
 
