@@ -21,7 +21,6 @@ BINDING = {
     'speed_protocols': {tier: f'stress {tier} / decode all requests / cold prefill initial / engine token sums per seconds'
                         for tier in ('125k', '150k')},
 }
-DEFAULT_OUTPUT = Path.home() / 'projects/.tasks/qwen-strata/measurements.jsonl'
 
 
 def finite_number(value):
@@ -52,7 +51,7 @@ def speed_value(text, section, tier, version):
     return float(matches[0])
 
 
-def finalize(binding, scores_path, speed_path, output=DEFAULT_OUTPUT):
+def finalize(binding, scores_path, speed_path, output):
     """Validate the entire closed batch before appending two flat contract rows.
 
     Bindings are explicit and fail closed. A new host/configuration/protocol needs
@@ -104,7 +103,7 @@ def main():
                         help='Public frozen batch bindings plus version and actual completion ts; no credentials')
     parser.add_argument('--scores', type=Path, required=True)
     parser.add_argument('--speed', type=Path, required=True)
-    parser.add_argument('--output', type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     finalize(json.loads(args.binding.read_text(encoding='utf-8')), args.scores, args.speed, args.output)
     print('Appended completed stress measurement: 125k and 150k')

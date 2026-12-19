@@ -28,7 +28,7 @@
 - feed：[strata-feed.json](https://github.com/Niko1221/Strata/releases/download/v0.2.23/strata-feed.json)，`38581` 字节，SHA256 `5c375745afb0e04c21fa7d7365880a074ea75038e42b3fe0a35fddaacc141a51`（sequence `138`），Ed25519 签名（`strata-feed.json.sig`，`151` 字节，SHA256 `a476394980d71ab38b5d678ed5c0d373fcafc3fe9006eda32956c1ab7f30503c`，密钥 `5d1bc23abbeffd0d`）与引擎清单签名均核验通过。
 - 校验清单：`SHA256SUMS.txt`（`4435` 字节，SHA256 `e2b68563adf5e074b6dabc05e955427edc46b002ede7b133e2c5e35fb5d81feb`）。
 - 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.23.zip)，`50108783` 字节，本地 SHA256 `d994541a04bd407143fa3f01f10f76aa9c6ad973594b66dc3ff769bfd84770d0`。相对 `0.2.22` 审查绑定 `AGENTS.md`（SHA `5622ab9a8c8a99c4c5738b5527bb9c1a5589f8e43231178051b95dd570086d89`），`terminal/requirements.txt`（`8036a1c8…ecfb`）与 `MODEL_CARD_SAMPLING["qwen4exp"]` 未变。
-- 工程制品目录为 `artifacts/strata/0.2.23/`，`config/artifacts/strata-release.json` 已指向本版。`v0.2.22` 完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。
+- 工程制品目录为 `artifacts/strata/0.2.23/`。`v0.2.22` 完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。
 
 ## Strata v0.2.22（本机前一版，制品与安装备份留作回退）
 
