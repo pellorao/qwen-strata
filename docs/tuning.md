@@ -6,7 +6,7 @@
 
 ## 引擎参数
 
-下表分两列：服务默认（本机、IQ3_XXS，来自[部署配置](../config/installation.json)与[IQ3 预置模板](../config/templates/iq3_xxs-prebuilt.json)，也是现行维护基线）和已退役的 Q2_0 维护测量基线（2026-10-19 删除，`git show ff94f3c:config/maintenance-baseline.json`，参数继承 v0.1.38，只作历史对照）。两者按量化各自绑定，不互相套用。
+下表分两列：现行服务默认（本机 RTX 4070 Ti SUPER 16 GB / IQ3_XXS 方案 A，来自[部署配置](../config/installation.json)与[IQ3 预置模板](../config/templates/iq3_xxs-prebuilt.json)；原 12 GB 时期 v0.1.42 调参结论如 `pool-workers 23`、`pool-affinity all`、`STRATA_ADAPT_LAG=2` 已于 2026-11-26 方案 A 替代）和已退役的 Q2_0 维护测量基线（2026-10-19 删除，`git show ff94f3c:config/maintenance-baseline.json`，参数继承 v0.1.38，只作历史对照）。两者按量化各自绑定，不互相套用。
 
 | 参数 | 服务默认 本机 / IQ3_XXS | 历史 Q2_0 维护基线（已退役） |
 |---|---|---|
@@ -15,12 +15,12 @@
 | 推理强度及思考上限 | 三档 low 2048／8192、medium 4096／16384、high 8192／24576（思考／总输出），guardian 512／1024（现行决定，2026-10-12） | 用户选定 high：8192 / 24576 |
 | KV / resident | int8（模板）/ 20480 | int8 / 20480 |
 | prefill | 8192（本机 IQ3 调参结果：16384 在 12 GB 卡上会被引擎降为 8192，不可行，[证据](calibration/installation.md)；部署配置覆盖模板的 16384） | 16384 |
-| expert cache / CPU workers / pcie-frac | auto / 23（pool-affinity all）/ pcie-frac 置空即引擎实测（本机 IQ3 调参采用，比固定 0 引擎输出快 11.1%，[证据](calibration/installation.md)；模板为 0） | auto / 23 / 0 |
+| expert cache / CPU workers / pcie-frac | auto / 0（pool-affinity auto，resident-experts true，adapt-async 1）/ pcie-frac 置空即引擎实测（方案 A，[本机说明](local-installation.md)；模板为 0） | auto / 23 / 0 |
 | MTP | spec 4；spec-min-p 0.9（本机 IQ3 调参采用，四值中最快，[证据](calibration/installation.md)；模板为 0.50）；CJK draft vocab | spec 4；spec-min-p 0.7 |
 | 显存预留 | `vram-reserve-mib=512`（现行决定，2026-10-11） | 700（基线文件；部署配置中 Q2_0 为 512） |
 | 专家 profile | 默认 | 默认 |
 
-"IQ3_XXS 8 维调参结果为默认值"见[本机调参](calibration/installation.md)；本表数值取自上述配置文件，已和调参证据核对一致；模板保留的是调参前的预置值，实际服务以部署配置为准。IQ2 特有设置 `STRATA_PF_FUSED=1`（实际日志确认）为 v0.1.40 时期记录，未重新核对。IQ3_XXS 另有环境变量 `STRATA_ADAPT_LAG=2`（部署配置）。
+原 12 GB 时期 "IQ3_XXS 8 维调参结果"见[本机调参](calibration/installation.md)；现行 16 GB 方案 A 默认值取自[部署配置](../config/installation.json)（另设 `STRATA_ROUTE_PRIOR=1.5`、`STRATA_ROUTE_TAIL_SKIP=7`，不再使用 `STRATA_ADAPT_LAG=2`）。IQ2 特有设置 `STRATA_PF_FUSED=1`（实际日志确认）为 v0.1.40 时期记录，未重新核对。
 
 `pcie-frac` 控制缺失专家分配给CPU/GPU的比例，0不关闭其他GPU计算。当前为native GGUF pack，日志含默认Q5_K head；不能称为禁用了所有native projection。
 

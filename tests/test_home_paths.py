@@ -17,7 +17,6 @@ from tools.strata import claude_headless as ch, harness_pins, providers
 from tools.tuning import sandbox_probe
 result = {
     'deny_read_home': ch.DENY_READ[0],
-    'estimate': str(ch.ESTIMATE),
     'anthropic_config': str(ch.config_root('anthropic', '/var/tmp/qwen-claude/r/work')),
     'bench': str(harness_pins.BENCH),
     'credential_deny': providers.credential_deny_paths(project_root='/p'),
@@ -41,7 +40,6 @@ class InstallationHomePathsTest(unittest.TestCase):
         result = json.loads(reply.stdout)
         self.assertEqual(result, {
             'deny_read_home': '/home/pello',
-            'estimate': '/home/pello/.claude/statusline/estimate.sh',
             'anthropic_config': '/home/pello/.claude',
             'bench': '/home/pello/.local/share/qwen-bench',
             'credential_deny': ['/home/pello/.claude/.credentials.json', '/home/pello/.codex', '/p/project.private.toml'],

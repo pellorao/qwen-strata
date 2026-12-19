@@ -52,7 +52,7 @@ try:
  p=psutil.Process(pid)
  if str(r/'sampler.py') not in p.cmdline():raise RuntimeError('Sampler identity changed')
  p.wait(timeout=5)
-except psutil.NoSuchProcess:pass
+except (psutil.NoSuchProcess, psutil.TimeoutExpired):pass
 log=r/'samples.jsonl';raw=log.read_bytes() if log.exists() else b'';stopped=not psutil.pid_exists(pid)
 if stopped:
  import shutil;shutil.rmtree(r,ignore_errors=True)

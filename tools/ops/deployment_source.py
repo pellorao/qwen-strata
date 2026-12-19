@@ -10,10 +10,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 # Every quantization the project knows; the installation serves exactly one of them (its `models` entry, user 2026-10-19).
 # Overrides, environment and tiers of the others stay in the installation file as unpublished data.
-from src.model_process import (
-    LEGACY_MODELS, MODELS, MODEL_SLUGS, QWEN4_MODELS,
-    context_flag, model_slug, slug_model,
-)
+from src.model_process import MODELS, MODEL_SLUGS, model_slug, slug_model
 
 INSTALLATION_FILE = 'config/installation.json'
 MODEL_PORT = 8100
@@ -24,14 +21,9 @@ PUBLIC_FIELDS = {'schema_version', 'cuda_arch', 'models', 'engine_overrides', 'm
 INSTALLATION_DEFAULTS = {'reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
                          'guardian_reasoning_budget_tokens', 'guardian_max_tokens',
                          'cpu_prefill_share', 'temperature', 'top_p', 'top_k', 'presence_penalty'}
-CONDITION_FIELDS = {'id', 'model', 'model_overrides', 'model_environment', 'request_defaults', 'model_settings'}
-# A tuning condition may vary only these request defaults (min_p, presence_penalty: sampling dimension, 2026-10-24; repetition_penalty: qwen4 official defaults, 2026-12-06), and only for its own model
+CONDITION_FIELDS = {'id', 'model', 'model_overrides', 'model_environment', 'request_defaults'}
+# A tuning condition may vary only these request defaults (min_p, presence_penalty: sampling dimension, 2026-10-24), and only for its own model
 CONDITION_REQUEST_DEFAULTS = {'temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty', 'repetition_penalty'}
-QWEN4_CONDITION_SETTINGS = {'qwen4_loop', 'qwen4_mtp', 'qwen4_mtp_mode', 'loop_direct_t1', 'effort'}
-QWEN4_SHARED_DEFAULT_KEYS = (
-    'reasoning_effort', 'reasoning_budget_tokens', 'max_tokens',
-    'guardian_reasoning_budget_tokens', 'guardian_max_tokens',
-)
 # The caller manual: two parts, each in two languages (English is the default, `X.md`; Simplified Chinese is `X.zh-CN.md`).
 # A part is a template whose {{name}} values come from the installation data and whose {{local.<section>}} paragraphs (measured
 # facts that hold for this installation only) come from MANUAL_LOCAL[.zh-CN].md. The installation keeps the same relative links.
@@ -136,13 +128,9 @@ def load_host(project=None, condition=None):
         from src.model_process import ENVIRONMENT
         if (not isinstance(condition, dict) or set(condition) - CONDITION_FIELDS
                 or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*', str(condition.get('id', '')))
-                or (condition.get('model') not in models and condition.get('model') not in QWEN4_MODELS)
+                or condition.get('model') not in models
                 or not all(isinstance(condition.get(k, {}), dict)
-                           for k in ('model_overrides', 'model_environment', 'request_defaults', 'model_settings'))
-                or (condition.get('model_settings') and (
-                    condition.get('model') not in QWEN4_MODELS
-                    or set(condition['model_settings']) - QWEN4_CONDITION_SETTINGS
-                    or not all(v is None or type(v) in (str, bool) for v in condition['model_settings'].values())))
+                           for k in ('model_overrides', 'model_environment', 'request_defaults'))
                 or set(condition.get('model_environment', {})) - ENVIRONMENT
                 or set(condition.get('request_defaults', {})) - CONDITION_REQUEST_DEFAULTS
                 or not all(type(v) in (int, float) for v in condition.get('request_defaults', {}).values())):
@@ -153,8 +141,6 @@ def load_host(project=None, condition=None):
         environment[model] = {**environment.get(model, {}), **condition.get('model_environment', {})}
         if condition.get('request_defaults'):
             value['condition_request_defaults'] = {model: condition['request_defaults']}
-        if condition.get('model_settings'):
-            value['condition_model_settings'] = {model: condition['model_settings']}
         value['deployment_condition'] = condition['id']
     return value
 
@@ -210,10 +196,7 @@ def manual_sections(project=None, language='en'):
 def effective_request_defaults(host, model):
     """Effective request_defaults for `model`: shared installation defaults plus per-model and condition overrides."""
     defaults = host.get('installation_defaults', {})
-    if model in QWEN4_MODELS:
-        request = {k: defaults[k] for k in QWEN4_SHARED_DEFAULT_KEYS if k in defaults}
-    else:
-        request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
+    request = {k: v for k, v in defaults.items() if k != 'cpu_prefill_share'}
     request.update(host.get('model_request_defaults', {}).get(model, {}))
     request.update(host.get('condition_request_defaults', {}).get(model, {}))
     return request
@@ -281,13 +264,12 @@ def model_configuration(model, project=None, condition=None):
 
     value = render(value)
     value['port'] = MODEL_PORT
-    is_qwen4 = model in QWEN4_MODELS
-    overrides = dict(host['model_overrides'].get(model, {})) if is_qwen4 else {**host['engine_overrides'], **host['model_overrides'].get(model, {})}
+    overrides = {**host['engine_overrides'], **host['model_overrides'].get(model, {})}
     defaults = host.get('installation_defaults', {})
     tiers = host['context_tiers'].get(model)
     if tiers:
         # The first published tier is the default window; callers may select only a published tier.
-        overrides[context_flag(value['args']).lstrip('-')] = tiers[0]['context_window']
+        overrides['max-context'] = tiers[0]['context_window']
     from src.model_process import BOOL_FLAGS
     for key, item in overrides.items():
         item, flag = render(item), '--' + key
@@ -307,15 +289,10 @@ def model_configuration(model, project=None, condition=None):
             value['args'] += [flag, str(item)]
     if tiers:
         value['context_tiers'] = tiers
-    for key, val in host.get('condition_model_settings', {}).get(model, {}).items():
-        if val is None:
-            value.pop(key, None)
-        else:
-            value[key] = val.replace('${INSTALL_ROOT}', host['installation_root']) if isinstance(val, str) else val
     request = effective_request_defaults(host, model)
     if request:
         value['request_defaults'] = request
-    if not is_qwen4 and 'cpu_prefill_share' in defaults:
+    if 'cpu_prefill_share' in defaults:
         value['engine_environment'] = {'STRATA_PREFILL_CPU_SHARE': defaults['cpu_prefill_share']}
     if host['model_environment'].get(model):
         # null leaves the variable unset, so the engine applies its own default

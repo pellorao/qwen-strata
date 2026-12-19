@@ -48,6 +48,7 @@ wall clock from the first segment's start. Each segment keeps its own stream (st
 import argparse
 import fnmatch
 import hashlib
+import functools
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 import json
@@ -61,7 +62,7 @@ import sys
 import time
 
 from tools.strata.claude_accounting import (
-    ESTIMATE, MODEL_ERROR_SUBTYPES, MODEL_ERROR_TEXT, SANDBOX_FAILURE, account, accounting_stream, add_usage,
+    MODEL_ERROR_SUBTYPES, MODEL_ERROR_TEXT, SANDBOX_FAILURE, add_usage,
     config_root, error_kind, keep_session_files, output_limits, project_slug, remove_run_tmp, segment_end,
     segment_streams, stream_summary, tool_result_text,
 )
@@ -76,7 +77,6 @@ from tools.strata.review_deadlines import LIMITS, REMINDER, reminder_message, sa
 from tools.strata import reminder_interrupt
 from tools.strata.harness_pins import CLAUDE as CLAUDE_COPY, CLAUDE_SHA256, CLAUDE_VERSION
 from tools.strata.wsl_client import ROOT, save
-from tools import guard_runs
 
 sys.path.append(str(ROOT / 'src'))
 from startup_instructions import startup_prompt_bytes
@@ -331,11 +331,17 @@ def command(backend, model, effort, work, writes, session_settings, tools=TOOLS,
     return argv
 
 
-def strata_environment(base, key, model, effort, tier):
-    """qwen-agent's model variables for Claude Code (window, output, effort, compaction point), nothing else."""
+@functools.cache
+def _qwen_agent_module():
     loader = SourceFileLoader('qwen_agent', str(AGENT))
     agent = module_from_spec(spec_from_loader('qwen_agent', loader))
     loader.exec_module(agent)
+    return agent
+
+
+def strata_environment(base, key, model, effort, tier):
+    """qwen-agent's model variables for Claude Code (window, output, effort, compaction point), nothing else."""
+    agent = _qwen_agent_module()
     frontend = type('Frontend', (), {'base': base, 'key': key})()
     return agent.claude(frontend, model, effort, tier, [])[1]
 
@@ -494,13 +500,7 @@ def run(out, prompt, backend, model, effort, label, copies=(), writes=(), limit=
             shutil.copytree(target, out / 'outputs' / name, dirs_exist_ok=True)
     result['session_files'] = keep_session_files(work, config_root(backend, work), out)
     result['run_tmp_removed'] = remove_run_tmp(work)  # after the copies above; the stream holds every tool result
-    save(out / 'result.json', result)  # the record first: accounting is optional and must never lose it
-    if record:  # the last result carries the session's cumulative cost under the one session id
-        try:
-            result.update(account(accounting_stream(streams), label, effort, out))
-        except Exception as error:  # noqa: BLE001 - recorded, the run result stands
-            result.update(estimate_exit=None, estimate_note=f'failed: {error!r}')
-        save(out / 'result.json', result)
+    save(out / 'result.json', result)
     return result
 
 

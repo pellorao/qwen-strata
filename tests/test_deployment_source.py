@@ -234,18 +234,7 @@ brave_api_key='secret-sentinel'
         with self.assertRaisesRegex(ValueError, 'Unknown deployment field'):
             load_host(self.root)
 
-    def test_qwen4_condition_switches_model_and_isolates_iq3_overrides(self):
-        qwen4_template = {
-            'exe': '${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite\\strata-q4-lite.exe',
-            'arch': 'qwen4exp_q4_lite',
-            'port': 8100,
-            'qwen4_loop': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-Loop.safetensors',
-            'qwen4_mtp': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-MTP.strata',
-            'qwen4_mtp_mode': 'auto',
-            'args': ['--model', 'u.strata', '--max-ctx', '206584'],
-        }
-        (self.root/'config/templates/qwen4_ultra-prebuilt.json').write_text(
-            json.dumps(qwen4_template), encoding='utf-8')
+    def test_condition_applies_request_defaults_without_changing_served_model(self):
         self.iq3_template(['--prefill', '512'])
         self.host(
             models=['IQ3_XXS'],
@@ -258,7 +247,7 @@ brave_api_key='secret-sentinel'
                 'presence_penalty': 0.0,
             },
             model_request_defaults={
-                'QWEN4_ULTRA': {
+                'IQ3_XXS': {
                     'temperature': 1.0,
                     'top_p': 0.95,
                     'top_k': 20,
@@ -268,52 +257,25 @@ brave_api_key='secret-sentinel'
                 }
             },
             context_tiers={
-                'QWEN4_ULTRA': [{'context_window': 156584, 'auto_compact_token_limit': 100000}],
+                'IQ3_XXS': [{'context_window': 156584, 'auto_compact_token_limit': 100000}],
             },
         )
         condition = {
-            'id': 'qwen4-loop-off',
-            'model': 'QWEN4_ULTRA',
-            'model_settings': {'qwen4_loop': None, 'qwen4_mtp_mode': 'auto'},
+            'id': 'iq3-test',
+            'model': 'IQ3_XXS',
         }
-        self.assertEqual(load_host(self.root, condition)['models'], ['QWEN4_ULTRA'])
+        self.assertEqual(load_host(self.root, condition)['models'], ['IQ3_XXS'])
         self.assertEqual(served_model(self.root), 'IQ3_XXS')
-        cfg = model_configuration('QWEN4_ULTRA', self.root, condition)
-        self.assertEqual(cfg['args'], ['--model', 'u.strata', '--max-ctx', '156584'])
-        self.assertNotIn('qwen4_loop', cfg)
-        self.assertEqual(cfg['qwen4_mtp_mode'], 'auto')
-        self.assertNotIn('engine_environment', cfg)
+        cfg = model_configuration('IQ3_XXS', self.root, condition)
+        self.assertEqual(cfg['engine_environment'], {'STRATA_PREFILL_CPU_SHARE': 'auto'})
         self.assertEqual(
             cfg['request_defaults'],
             {'temperature': 1.0, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0,
              'presence_penalty': 0.0, 'repetition_penalty': 1.0},
         )
         public = json.loads(source_bytes('config/deployment.json', self.root, condition))
-        self.assertEqual(public['models'], ['QWEN4_ULTRA'])
-        self.assertEqual(public['deployment_condition'], 'qwen4-loop-off')
-
-    def test_qwen4_gguf_context_tier_updates_max_context_flag(self):
-        gguf_template = {
-            'exe': '${INSTALL_ROOT}\\runtime\\Strata\\shape_engines\\q4_lite\\strata.exe',
-            'arch': 'qwen4exp_q4_lite',
-            'drafting': 'off',
-            'port': 8100,
-            'model_name': 'qwen4-35b-a3b-ud-iq4_xs',
-            'qwen4_mtp': '${INSTALL_ROOT}\\data\\models\\Qwen4-35B-A3B\\mtp-rt',
-            'args': ['--pack', 'p', '--native', 'n.gguf', '--max-context', '206584'],
-        }
-        (self.root/'config/templates/qwen4_ud_iq4_xs-prebuilt.json').write_text(
-            json.dumps(gguf_template), encoding='utf-8')
-        self.host(
-            models=['IQ3_XXS'],
-            engine_overrides={'prefill': 8192},
-            context_tiers={
-                'QWEN4_UD_IQ4_XS': [{'context_window': 156584, 'auto_compact_token_limit': 100000}],
-            },
-        )
-        condition = {'id': 'gguf-100k', 'model': 'QWEN4_UD_IQ4_XS'}
-        cfg = model_configuration('QWEN4_UD_IQ4_XS', self.root, condition)
-        self.assertEqual(cfg['args'], ['--pack', 'p', '--native', 'n.gguf', '--max-context', '156584'])
+        self.assertEqual(public['models'], ['IQ3_XXS'])
+        self.assertEqual(public['deployment_condition'], 'iq3-test')
 
 
 class GatewayTests(unittest.TestCase):
@@ -341,8 +303,8 @@ REAL_ROOT = Path(__file__).resolve().parents[1]
 # a deliberate manual change updates these pins together with the deployment (README.md: 2026-10-24 deployed file for the
 # one-file manual; the two-part, two-language manual 2026-11-07).
 RENDERED_MANUAL_SHA256 = {
-    'README.md': 'fd6543d7487d1454834d714bd723116bbe8efbb954eeb922d1a268bfaad554c0',
-    'README.zh-CN.md': '4db3e656ef4516a74a3ec912c4315c8cd55fd8f0d6e271d56e4e99644aa77194',
+    'README.md': 'e2b7b9c8292a48595a6c11ed51adc27699f904c3f3890c20ed66b38ffa316cd6',
+    'README.zh-CN.md': 'b6fbed4b4122d4e389613dd5ee31daaafaccbe54a4ca05ba46834679315fa420',
     'docs/manuals/caller-manual.md': 'e606e0d412c1930a814e40dfc10af0f121d98e19faba836f06489f5a1cf614cb',
     'docs/manuals/caller-manual.zh-CN.md': '22f51bf6e83290903687681ba33f9d35749cb08cb1e8b61d08681f689ff8449f',
 }
@@ -430,11 +392,21 @@ class ManualRenderingTests(unittest.TestCase):
         self.assertIn('temperature 0, top_p 1, top_k 20, presence_penalty 0', render_manual(self.root, 'manual', 'en'))
         self.assertIn('temperature 0、top_p 1、top_k 20、presence_penalty 0', render_manual(self.root, 'manual', 'zh-CN'))
 
-    def test_qwen4_manual_renders_model_request_defaults(self):
+    def test_manual_renders_model_request_defaults(self):
         path = self.root/'config/installation.json'
         value = json.loads(path.read_text(encoding='utf-8'))
-        value['models'] = ['QWEN4_UD_IQ4_XS']
-        value['context_tiers']['QWEN4_UD_IQ4_XS'] = [{'context_window': 131072, 'auto_compact_token_limit': 98304}]
+        value['models'] = ['Q2_0']
+        value['model_request_defaults'] = {
+            'Q2_0': {
+                'temperature': 1.0,
+                'top_p': 0.95,
+                'top_k': 20,
+                'min_p': 0.0,
+                'presence_penalty': 0.0,
+                'repetition_penalty': 1.0,
+            }
+        }
+        value['context_tiers']['Q2_0'] = [{'context_window': 131072, 'auto_compact_token_limit': 98304}]
         value['installation_defaults'] = {
             k: value['installation_defaults'][k]
             for k in ('reasoning_effort', 'reasoning_budget_tokens', 'max_tokens')

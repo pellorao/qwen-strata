@@ -30,7 +30,6 @@ out as they came (the caller sees the limit as before).  Every limit hit is logg
 attempt's usage and seconds; the engine log has every attempt too, which is where measurement counts tokens.  The
 usage the caller gets is the last attempt's, which is the one that matches its context.
 """
-import copy
 import json
 import time
 
@@ -148,7 +147,7 @@ class Stream:
                 data['output_index'] += self.offset
             if isinstance(data.get('response'), dict):
                 data['response'] = dict(data['response'], id=self.response_id,
-                                        output=copy.deepcopy(self.base) + list(data['response'].get('output') or []))
+                                        output=list(self.base) + list(data['response'].get('output') or []))
             frame = f'event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n'.encode()
         self.events += 1
         if kind == 'response.created' and not self.attempt:
@@ -185,13 +184,13 @@ class Stream:
         return self.flush() + frame
 
     def retry_body(self):
-        body = copy.deepcopy(self.body)
+        body = dict(self.body)
         items = body.get('input')
         if isinstance(items, str):
             items = [{'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': items}]}]
         limit = self.retry_limit()
         notice = NOTICE.format(what=self.cut, room=ROOM_RAISED if limit != self.limit else ROOM_SAME)
-        body['input'] = list(items or []) + copy.deepcopy(self.done) + [
+        body['input'] = list(items or []) + list(self.done) + [
             {'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': notice}]}]
         if limit is not None:
             body['max_output_tokens'] = limit
@@ -206,7 +205,7 @@ class Stream:
     def next_attempt(self):
         self.attempt += 1
         self.limit = self.retry_limit()   # the limit this attempt runs under, for its log line
-        self.offset, self.base, self.opening = self.items, copy.deepcopy(self.done), True
+        self.offset, self.base, self.opening = self.items, list(self.done), True
         self.held, self.limited, self.cut, self.usage, self.pending_item = [], False, None, None, None
 
 

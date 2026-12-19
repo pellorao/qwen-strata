@@ -11,8 +11,9 @@ def read(rel):
 def publish(version, kind, sources):
     if not any((RAW/rel).exists() for _,rel,_ in sources):return
     existing=PUBLIC/('v'+version)/(kind+'.json')
-    preserved=json.loads(existing.read_text(encoding='utf-8-sig')).get('iq3_memory_decision') if existing.exists() and kind=='research' else None
-    data=json.loads(existing.read_text(encoding='utf-8-sig')) if existing.exists() else {'version':version,'type':kind,'results':{}}
+    existing_data=json.loads(existing.read_text(encoding='utf-8-sig')) if existing.exists() else None
+    preserved=existing_data.get('iq3_memory_decision') if existing_data and kind=='research' else None
+    data=existing_data if existing_data is not None else {'version':version,'type':kind,'results':{}}
     for label,rel,transform in sources:
         if (RAW/rel).exists():data['results'][label]={'evidence_sha256':hashlib.sha256((RAW/rel).read_bytes()).hexdigest(),'statistics':standalone(transform(read(rel)))}
     if data['results']:
@@ -27,14 +28,6 @@ def standalone(x):
     return x
 
 def identity(x):return x
-
-def mcp(x):
-    return {k:x[k] for k in ('scope','status','native_exactly_requested_calls','codex_exactly_requested_calls','native_median_wall_s','codex_median_wall_s') if k in x}|{'native_trials':len(x.get('native',[])),'codex_trials':len(x.get('codex',[])),'native_value_pass':all(r.get('value_pass',False) for r in x.get('native',[])),'codex_value_pass':all(r.get('value_pass',False) for r in x.get('codex',[]))}
-
-def compact(x):
-    return {name:{'automatic_triggered':r.get('automatic_triggered'),'manual_triggered':r.get('manual_triggered'),'selected_fact_checks':[s.get('checks',{}) for s in r.get('summaries',[])],'summary_latency_s':[s.get('approx_request_s') for s in r.get('summaries',[])]} for name,r in x.items() if isinstance(r,dict)}
-
-def project(x):return {k:x[k] for k in ('exit_code','correct_value','actual_read','file_unchanged','pass','stop_exit_code') if k in x}
 
 def export():
     """Export reusable WSL summaries using each input's actual version."""

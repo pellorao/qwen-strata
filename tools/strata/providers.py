@@ -14,9 +14,7 @@ import os
 from pathlib import Path
 import re
 
-STRATA_PROVIDER = 'qwen_strata'
 STRATA_KEY = 'STRATA_API_KEY'
-AUTH_FILE = 'auth.json'
 CHATGPT_UPSTREAM = 'https://chatgpt.com/backend-api/codex'
 # Default credential variables. The isolated Codex environment drops every CODEX_* and OPENAI_* variable
 # (ARW's native session setup), so a key under those prefixes would never reach Codex.
@@ -75,49 +73,8 @@ def api_provider(selection):
     return {**provider, 'codex_id': 'benchmark_' + value['id'], 'env_key': env_key}
 
 
-def provider_entry(provider, base_url=None):
-    """Codex model_providers entry for a key provider; Codex itself reads the key through env_key."""
-    if provider['auth'] == 'chatgpt':
-        raise ValueError('A ChatGPT login uses the built-in openai provider')
-    return {'name': provider['name'], 'base_url': base_url or provider['base_url'], 'wire_api': 'responses',
-            'env_key': provider['env_key'], 'requires_openai_auth': False, 'supports_websockets': False}
-
-
-def provider_config(provider, base_url=None):
-    """Config keys that point Codex at the provider, or at a local relay in front of it (base_url)."""
-    if provider['auth'] == 'chatgpt':
-        # The built-in provider keeps its id and behaviour; only its endpoint moves to the relay.
-        return {'openai_base_url': base_url} if base_url else {}
-    return {'model_providers': {provider['codex_id']: provider_entry(provider, base_url)}}
-
-
-# Every credential variable this project knows of. Reviewer commands never see any of them, whichever provider runs:
-# a benchmark key set in the user's environment must not reach an OpenAI or Strata run (review 2026-10-19, M1).
 CREDENTIAL_VARIABLES = tuple(sorted({p['env_key'] for p in API_PROVIDERS.values()})) + (STRATA_KEY, 'STRATA_REMOTE_PASSWORD')
-# Name shapes of any other secret, so a key the user sets under a new name is dropped too (user 2026-10-19). Codex's
-# shell_environment_policy.exclude takes them as case-insensitive globs; credential_name() is the same test here.
 CREDENTIAL_PATTERNS = ('*_API_KEY', '*_TOKEN', '*_SECRET')
-
-
-def credential_name(name):
-    """Whether a variable is a known credential variable or has a secret's name shape."""
-    upper = name.upper()
-    return name in CREDENTIAL_VARIABLES or any(upper.endswith(p[1:]) for p in CREDENTIAL_PATTERNS)
-
-
-def shell_exclude(provider):
-    """What Reviewer shell commands never see: the provider key first, every known credential variable, then the
-    secret name shapes."""
-    own = [provider['env_key']] if provider and provider.get('env_key') else []
-    return own + [name for name in CREDENTIAL_VARIABLES if name not in own] + list(CREDENTIAL_PATTERNS)
-
-
-def process_environment(provider, environ=None):
-    """Environment for a Codex process: every credential variable removed except the selected provider's key, which
-    Codex reads through env_key. Strata variables are left to their own rules: the Strata path needs STRATA_API_KEY."""
-    environ = dict(os.environ if environ is None else environ)
-    own = provider.get('env_key') if provider else None
-    return {k: v for k, v in environ.items() if k == own or k.startswith('STRATA_') or not credential_name(k)}
 
 
 def credential_deny_paths(provider=None, home=None, project_root=None, codex_home=None):
@@ -136,41 +93,6 @@ def credential_deny_paths(provider=None, home=None, project_root=None, codex_hom
         # 2026-10-20), the other runs' sessions and state. Codex itself reads it; Reviewer commands never do.
         paths.append(Path(codex_home))
     return list(dict.fromkeys(os.path.normpath(str(p)) for p in paths))
-
-
-def credential_present(provider):
-    """Whether the run can authenticate, without opening any credential: the variable is set, or the login file exists."""
-    if provider['auth'] == 'chatgpt':
-        return os.path.lexists(os.path.join(provider['auth_home'], AUTH_FILE))
-    return bool(os.environ.get(provider['env_key']))
-
-
-def link_login(provider, codex_home):
-    """Give a fresh CODEX_HOME the benchmark login as a symbolic link; the file is never opened or copied."""
-    if provider['auth'] != 'chatgpt':
-        return None
-    home = Path(codex_home)
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    link = home / AUTH_FILE
-    if os.path.lexists(link):
-        raise ValueError('The fresh CODEX_HOME already holds a login file')
-    link.symlink_to(Path(provider['auth_home']) / AUTH_FILE)
-    return str(link)
-
-
-def release_login(provider, codex_home):
-    """Remove the link after the run. If Codex replaced the link with a refreshed file, move that file back to the
-    benchmark home (a rename, never a read), so no login copy stays in the run directory and the refresh is kept."""
-    if provider is None or provider['auth'] != 'chatgpt':
-        return None
-    link = Path(codex_home) / AUTH_FILE
-    if link.is_symlink():
-        link.unlink()
-        return 'link-removed'
-    if link.exists():
-        os.replace(link, Path(provider['auth_home']) / AUTH_FILE)
-        return 'refreshed-file-moved-back'
-    return 'missing'
 
 
 def service_tier(selection):

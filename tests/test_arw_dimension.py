@@ -129,26 +129,6 @@ class EffectTests(unittest.TestCase):
                 checked = check(plan_path)
         self.assertEqual(checked['res']['flags_default_to_condition'], {'--resident-experts': (False, True)})
 
-    def test_model_settings_must_match_condition(self):
-        log = STARTED.format(spec=4)
-        cond_off = {'id': 'loop-off', 'model': 'QWEN4_UD_IQ4_XS',
-                    'model_settings': {'qwen4_loop': None, 'qwen4_mtp_mode': 'auto', 'loop_direct_t1': False}}
-        installed = dict(self.configuration, qwen4_mtp_mode='auto', loop_direct_t1=False)
-        self.assertTrue(verify_effect(log, [], cond_off, installed, {})['ok'])
-        stale_loop = dict(installed, qwen4_loop='D:\\Strata\\Loop.safetensors')
-        self.assertIn('model setting qwen4_loop', verify_effect(log, [], cond_off, stale_loop, {})['problems'][0])
-        bad_bool = dict(installed, loop_direct_t1=0)
-        self.assertIn('model setting loop_direct_t1', verify_effect(log, [], cond_off, bad_bool, {})['problems'][0])
-        cond_path = {'id': 'loop-on', 'model': 'QWEN4_UD_IQ4_XS',
-                     'model_settings': {'qwen4_loop': '${INSTALL_ROOT}\\data\\Loop.safetensors'}}
-        rendered = dict(self.configuration, qwen4_loop='D:\\Strata\\data\\Loop.safetensors')
-        self.assertTrue(verify_effect(log, [], cond_path, rendered, {}, installation_root='D:\\Strata')['ok'])
-        self.assertTrue(verify_effect(log, [], cond_path, rendered, {})['ok'])
-        unrendered = dict(self.configuration, qwen4_loop='${INSTALL_ROOT}\\data\\Loop.safetensors')
-        self.assertFalse(verify_effect(log, [], cond_path, unrendered, {})['ok'])
-        wrong_root = verify_effect(log, [], cond_path, rendered, {}, installation_root='E:\\Other')
-        self.assertIn('model setting qwen4_loop', wrong_root['problems'][0])
-
     def test_dimension_and_blocks_deploy_before_init_and_pass_plan_model(self):
         import types
         from unittest import mock
@@ -157,16 +137,16 @@ class EffectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'conditions').mkdir()
-            cond = {'id': 'iq4xs-off', 'model': 'QWEN4_UD_IQ4_XS', 'model_settings': {'qwen4_loop': None}}
-            (root / 'conditions' / 'iq4xs-off.json').write_text(json.dumps(cond), encoding='utf-8')
+            cond = {'id': 'iq3-base', 'model': 'IQ3_XXS'}
+            (root / 'conditions' / 'iq3-base.json').write_text(json.dumps(cond), encoding='utf-8')
             plan_path = root / 'plan.json'
             plan_path.write_text(json.dumps({
                 'schema': 'arw-dimension-v2',
-                'model': 'QWEN4_UD_IQ4_XS',
+                'model': 'IQ3_XXS',
                 'scenario': 'spec-readiness',
                 'effort': 'high',
-                'dimensions': [{'id': 'loop', 'conditions': {'iq4xs-off': {}}, 'default': 'iq4xs-off',
-                                'schedule': ['iq4xs-off'], 'instances_per_slot': 1}],
+                'dimensions': [{'id': 'sampling', 'conditions': {'iq3-base': {}}, 'default': 'iq3-base',
+                                'schedule': ['iq3-base'], 'instances_per_slot': 1}],
             }), encoding='utf-8')
 
             def run_harness(runner):
@@ -204,7 +184,7 @@ class EffectTests(unittest.TestCase):
                 fake_deploy = types.SimpleNamespace(
                     deploy=lambda condition=None: (
                         events.append(('deploy', condition[0]['model'])),
-                        {'model_configuration_sha256': {'config/qwen4_ud_iq4_xs-prebuilt.json': 'abc'}},
+                        {'model_configuration_sha256': {'config/iq3_xxs-prebuilt.json': 'abc'}},
                     )[1]
                 )
                 fake_host_mod = types.SimpleNamespace(MeasurementHost=FakeHost)
@@ -219,20 +199,20 @@ class EffectTests(unittest.TestCase):
                 return events
 
             dim_events = run_harness(lambda e: arw_dimension.run(
-                plan_path, 'loop', root / 'dim-out', root / 'work'))
+                plan_path, 'sampling', root / 'dim-out', root / 'work'))
             self.assertEqual(dim_events, [
-                ('deploy', 'QWEN4_UD_IQ4_XS'),
+                ('deploy', 'IQ3_XXS'),
                 ('init', None),
-                ('run_cell', 'QWEN4_UD_IQ4_XS'),
+                ('run_cell', 'IQ3_XXS'),
                 ('stop',),
             ])
 
             blk_events = run_harness(lambda e: arw_blocks.run_block(
-                plan_path, root / 'blk-out', root / 'work', 1, 'iq4xs-off', 1, warmup=0))
+                plan_path, root / 'blk-out', root / 'work', 1, 'iq3-base', 1, warmup=0))
             self.assertEqual(blk_events, [
-                ('deploy', 'QWEN4_UD_IQ4_XS'),
+                ('deploy', 'IQ3_XXS'),
                 ('init', None),
-                ('run_cell', 'QWEN4_UD_IQ4_XS'),
+                ('run_cell', 'IQ3_XXS'),
                 ('stop',),
             ])
 
@@ -240,27 +220,27 @@ class EffectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'conditions').mkdir()
-            base = {'id': 'iq4xs-off', 'model': 'QWEN4_UD_IQ4_XS', 'model_settings': {'qwen4_loop': None}}
-            alt = {'id': 'iq4xs-t0', 'model': 'QWEN4_UD_IQ4_XS', 'request_defaults': {'temperature': 0.0}}
-            (root / 'conditions' / 'iq4xs-off.json').write_text(json.dumps(base), encoding='utf-8')
-            (root / 'conditions' / 'iq4xs-t0.json').write_text(json.dumps(alt), encoding='utf-8')
+            base = {'id': 'iq3-base', 'model': 'IQ3_XXS'}
+            alt = {'id': 'iq3-t02', 'model': 'IQ3_XXS', 'request_defaults': {'temperature': 0.2}}
+            (root / 'conditions' / 'iq3-base.json').write_text(json.dumps(base), encoding='utf-8')
+            (root / 'conditions' / 'iq3-t02.json').write_text(json.dumps(alt), encoding='utf-8')
             plan_path = root / 'plan.json'
             plan_path.write_text(json.dumps({
                 'schema': 'arw-dimension-v2',
-                'model': 'QWEN4_UD_IQ4_XS',
+                'model': 'IQ3_XXS',
                 'scenario': 'spec-readiness',
                 'effort': 'high',
-                'dimensions': [{'id': 'sampling', 'conditions': {'iq4xs-off': {}, 'iq4xs-t0': {}},
-                                'default': 'iq4xs-off', 'schedule': ['iq4xs-off', 'iq4xs-t0'],
+                'dimensions': [{'id': 'sampling', 'conditions': {'iq3-base': {}, 'iq3-t02': {}},
+                                'default': 'iq3-base', 'schedule': ['iq3-base', 'iq3-t02'],
                                 'instances_per_slot': 1}],
             }), encoding='utf-8')
             from unittest import mock
             with mock.patch('tools.ops.deployment_source.load_private',
                             return_value={'installation': {'installation_path': 'D:\\Strata'}}):
                 checked = check(plan_path)
-            self.assertFalse(checked['iq4xs-off']['changes_default'])
-            self.assertTrue(checked['iq4xs-t0']['changes_default'])
-            self.assertEqual(checked['iq4xs-t0']['request_defaults_default_to_condition']['temperature'], (1.0, 0.0))
+            self.assertFalse(checked['iq3-base']['changes_default'])
+            self.assertTrue(checked['iq3-t02']['changes_default'])
+            self.assertEqual(checked['iq3-t02']['request_defaults_default_to_condition']['temperature'], (0.0, 0.2))
 
 
 if __name__ == '__main__':unittest.main()

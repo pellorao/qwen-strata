@@ -24,9 +24,13 @@ def call(root,name,args):
         entries=[]
         for item in sorted(path.iterdir(),key=lambda p:p.name.casefold()):
             if item.name.casefold() in EXCLUDED:continue
-            try:resolved=scoped(root,str(item.relative_to(root)))
-            except (ValueError,OSError):continue
-            entries.append({'path':str(item.relative_to(root)),'directory':resolved.is_dir()})
+            if item.is_symlink():
+                try:resolved=scoped(root,str(item.relative_to(root)))
+                except (ValueError,OSError):continue
+                is_dir=resolved.is_dir()
+            else:
+                is_dir=item.is_dir()
+            entries.append({'path':str(item.relative_to(root)),'directory':is_dir})
         return {'entries':entries[offset:offset+limit],'total':len(entries),'next_offset':offset+limit if offset+limit<len(entries) else None}
     if name=='read_file':
         if set(args)-{'path','start_line','line_count'}:raise ValueError('Unknown arguments')
@@ -34,14 +38,17 @@ def call(root,name,args):
         if not path.is_file() or path.stat().st_size>16*1024*1024:raise ValueError('Expected UTF-8 file of at most 16 MiB')
         start=args.get('start_line',1);count=args.get('line_count',200)
         if type(start)!=int or start<1 or type(count)!=int or not 1<=count<=400:raise ValueError('Invalid line range')
-        text=path.read_text(encoding='utf-8-sig')
-        if '\x00' in text:raise ValueError('Binary content is not supported')
-        lines=text.splitlines();selected=[];used=0;char_limit=False
-        for line in lines[start-1:start-1+count]:
-            if used+len(line)+1>24000:char_limit=True;break
-            selected.append(line);used+=len(line)+1
+        selected=[];used=0;char_limit=False;total_lines=0
+        with path.open(encoding='utf-8-sig',newline='') as handle:
+            for line in handle:
+                if '\x00' in line:raise ValueError('Binary content is not supported')
+                total_lines+=1
+                if start<=total_lines<start+count and not char_limit:
+                    stripped=line.rstrip('\r\n')
+                    if used+len(stripped)+1>24000:char_limit=True
+                    else:selected.append(stripped);used+=len(stripped)+1
         last=start+len(selected)-1
-        return {'path':str(path.relative_to(root)),'start_line':start,'end_line':last,'total_lines':len(lines),'text':'\n'.join(selected),'truncated':char_limit or last<len(lines),'next_line':last+1 if last<len(lines) and selected else None,'overlong_line':char_limit and not selected}
+        return {'path':str(path.relative_to(root)),'start_line':start,'end_line':last,'total_lines':total_lines,'text':'\n'.join(selected),'truncated':char_limit or last<total_lines,'next_line':last+1 if last<total_lines and selected else None,'overlong_line':char_limit and not selected}
     raise ValueError('Unknown tool')
 
 TOOLS=[

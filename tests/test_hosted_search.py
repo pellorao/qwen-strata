@@ -47,6 +47,8 @@ class FakeSearch:
         self.calls.append((args, options))
         if self.fail:
             raise SearchError('quota', 'rate_limited')
+        if not isinstance(args, dict):
+            raise SearchError('Arguments are action plus query, url or pattern.', 'invalid_arguments')
         return {'action': {'type': 'search', 'query': args['query'], 'sources': [{'type': 'url', 'url': 'https://e.com'}]},
                 'results': [{'url': 'https://e.com', 'title': 'E', 'text': 'found'}], 'brave_requests': 1}
 
@@ -139,6 +141,15 @@ class RunTests(unittest.TestCase):
         events = h.run()
         self.assertEqual(events[-1]['type'], 'response.incomplete')
         self.assertEqual(len(h.requests), 1)
+
+    def test_non_object_json_arguments_return_tool_error(self):
+        bad_call = {'type': 'function_call', 'call_id': 'c_bad', 'name': 'web_search', 'arguments': '["query"]'}
+        h = Harness([native_round('resp_a', [bad_call]), native_round('resp_b', [MESSAGE])])
+        events = h.run()
+        self.assertEqual(events[-1]['type'], 'response.completed')
+        ws_done = [e['item'] for e in events if e.get('type') == 'response.output_item.done'
+                   and e['item'].get('type') == 'web_search_call']
+        self.assertEqual(ws_done[0]['action'], {'type': 'search'})
 
     def test_lost_lease_stops_before_searching(self):
         h = Harness([native_round('resp_a', [SEARCH])])

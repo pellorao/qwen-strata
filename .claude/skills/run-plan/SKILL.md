@@ -5,7 +5,7 @@ description: Write a run plan and verify preconditions before starting any job t
 
 # Run Plan
 
-Before starting, write the plan following the structure below into the job's progress file (`.tmp/<work>/`), post its path in the status page `now` item, and proceed directly. The plan fixes conditions and stopping points in advance for pre-run verification and post-run review; its purpose, scale (including extra-run target count), and stopping conditions are carried into the final report.
+Before starting, write the plan following the structure below into the job's progress file (`.tmp/<work>/`) and proceed directly. The plan fixes conditions and stopping points in advance for pre-run verification and post-run review; its purpose, scale (including extra-run target count), and stopping conditions are carried into the final report.
 
 1. **Purpose**: what question this set of runs answers and where the conclusions will be used.
 2. **Model**: quantization, Strata version, Codex / Claude Code version.

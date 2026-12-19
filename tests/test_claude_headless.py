@@ -255,57 +255,6 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         stop = json.loads((out / 'deadline-handoff.json').read_text())['interrupt']
         self.assertEqual((stop['status'], stop.get('group_stopped')), ('unknown', True))  # never answered
 
-    def test_segment_is_registered_while_it_runs_and_anthropic_starts_are_rate_capped(self):
-        if ch.guard_runs.LIB not in sys.path:
-            sys.path.insert(0, ch.guard_runs.LIB)
-        import usage_guard
-        for k in ('USAGE_GUARD_RUNS', 'USAGE_GUARD_DIR'):
-            self.addCleanup(os.environ.pop, k, None)
-            os.environ[k] = str(self.base / k)
-        self.addCleanup(setattr, cs, 'ANTHROPIC_START_CAP', cs.ANTHROPIC_START_CAP)
-        cs.ANTHROPIC_START_CAP = (2, 3600)
-        argv = [sys.executable, '-c', 'import sys;sys.stdin.readline();print(\'{"type":"result","subtype":"success"}\',flush=True)', '--model', 'sonnet', '--effort', 'high']
-        seen = []
-        def go(env, name):
-            out = self.base / name
-            out.mkdir()
-            ch.run_segment(out, 0, 'p', argv, env, self.work, ch.Deadline(out, 60),
-                           on_start=lambda process, text: seen.append([(r['harness'], r['model'], r['effort'], r['source'], r['pid'] == process.pid)
-                                                                       for r in usage_guard.live_runs()]) or text)
-        go({'PATH': os.environ['PATH']}, 'a1')
-        go({'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'}, 'l1')   # a local backend is registered but not capped
-        go({'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'}, 'l2')
-        self.assertEqual(seen[0], [('claude', 'sonnet', 'high', 'claude-sub', True)])
-        self.assertEqual(seen[1][0][0], 'claude-local')
-        self.assertEqual(usage_guard.live_runs(), [])
-        go({'PATH': os.environ['PATH']}, 'a2')
-        with self.assertRaises(ch.guard_runs.Stopped):   # the third Anthropic start in the hour
-            go({'PATH': os.environ['PATH']}, 'a3')
-
-    def test_failed_registration_leaves_no_running_process(self):
-        # A registry that fails when the run is registered must not leave the process just started running unattended.
-        seen = []
-
-        @contextmanager
-        def failing(label, harness, **kw):
-            seen.append(kw['pid'])
-            raise OSError('registry unavailable')
-            yield
-        argv = [sys.executable, '-c', 'import time;time.sleep(60)']
-        with mock.patch.object(ch.guard_runs, 'registered', failing):
-            with self.assertRaisesRegex(OSError, 'registry unavailable'):
-                ch.start_process(argv, {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'}, self.work,
-                                 subprocess.PIPE, subprocess.DEVNULL, self.base / 'x')
-        self.assertEqual(len(seen), 1)
-        try:
-            os.killpg(seen[0], 0)
-            alive = True
-        except ProcessLookupError:
-            alive = False
-        if alive:
-            os.killpg(seen[0], signal.SIGKILL)   # leave nothing behind when the assertion fails
-        self.assertFalse(alive)
-
     def test_stream_process_pipes_emit_no_resource_warnings(self):
         import gc
         import warnings
@@ -315,12 +264,6 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         out_seg.mkdir()
         out_turns = self.base / 'rw-turns'
         out_turns.mkdir()
-
-        @contextmanager
-        def failing(label, harness, **kw):
-            raise OSError('registry unavailable')
-            yield
-
         gc.collect()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always', ResourceWarning)
@@ -328,11 +271,6 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
                            self.work, ch.Deadline(out_seg, 60))
             ch.run_turns(out_turns, ['m1'], argv, {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'},
                          self.work, ch.Deadline(out_turns, 60))
-            with mock.patch.object(ch.guard_runs, 'registered', failing):
-                with self.assertRaisesRegex(OSError, 'registry unavailable'):
-                    ch.start_process([sys.executable, '-c', 'import time;time.sleep(60)'],
-                                     {'PATH': os.environ['PATH'], 'ANTHROPIC_BASE_URL': 'http://x'},
-                                     self.work, subprocess.PIPE, subprocess.DEVNULL, self.base / 'rw-fail')
             gc.collect()
         resource_warnings = [w for w in caught if issubclass(w.category, ResourceWarning)]
         self.assertEqual(resource_warnings, [], [str(w.message) for w in resource_warnings])

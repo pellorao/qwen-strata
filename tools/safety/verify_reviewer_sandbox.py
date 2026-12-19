@@ -9,7 +9,7 @@ import subprocess
 from src.model_process import MODELS, model_slug
 from tools.ops.deployment_source import published_tier, wsl_gateway
 from tools.safety.reviewer_permissions import restricted_profile
-from tools.strata.native_cli_binding import CODEX
+from tools.strata.native_cli_binding import pinned_codex
 from tools.strata.wsl_client import ROOT, Client, save, statistics
 
 
@@ -95,8 +95,10 @@ sys.exit(0 if all(checks.values()) else 1)
     before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (outside, project/'source.txt')}
     tier = published_tier(model)
     slug = model_slug(model)
-    report = {'codex_version': subprocess.check_output([str(CODEX), '--version'], text=True).strip(),
-              'codex_executable': str(CODEX), 'model': slug, 'context_tier': tier,
+    codex_info = pinned_codex()
+    codex_executable = codex_info['executable']
+    report = {'codex_version': codex_info['observed_version'],
+              'codex_executable': codex_executable, 'model': slug, 'context_tier': tier,
               'scope': 'Native shell/apply_patch tools with MCP/apps/plugins disabled. Runtime :minimal remains readable.',
               'profile': profile, 'denied_targets': targets,
               'vacuous_targets': [k for k in ('other_project', 'user_config', 'windows_file')

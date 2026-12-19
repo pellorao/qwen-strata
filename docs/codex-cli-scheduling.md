@@ -33,7 +33,7 @@ Check once in 20 minutes:
 scripts/wsl/codex-timers schedule \
   --session-id "$session_id" \
   --seconds 1200 \
-  --message "Scheduled check: read-only check of status page and target task; if subagent is still running, schedule next check and end turn; if done, summarize and stop."
+  --message "Scheduled check: read-only check of target task progress; if subagent is still running, schedule next check and end turn; if done, summarize and stop."
 ```
 
 Check once at a specific time:
@@ -51,7 +51,7 @@ Recurring check every 20 minutes:
 scripts/wsl/codex-timers schedule \
   --session-id "$session_id" \
   --every "*-*-* *:00/20:00" \
-  --message "Scheduled check: read-only check of status page and target task; if subagent is still running, wait for next check; if done, summarize and stop."
+  --message "Scheduled check: read-only check of target task progress; if subagent is still running, wait for next check; if done, summarize and stop."
 ```
 
 List and manually clean up:

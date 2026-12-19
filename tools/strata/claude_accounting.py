@@ -4,11 +4,8 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 
 from tools.strata import reminder_interrupt
-
-ESTIMATE = Path.home() / '.claude/statusline/estimate.sh'
 
 # F4 (2026-10-20): an is_error result caused by the model itself (its context or output exceeding the limits, mock
 # 2026-10-20 with Claude Code 2.1.303: terminal_reason 'prompt_too_long'; "API Error: Claude's response exceeded the N
@@ -180,10 +177,11 @@ def segment_streams(out):
 
 
 def accounting_stream(streams):
-    """The last stream with a result event: estimate.sh --add-stream reads one result per session id, and a last
-    segment killed at the hard limit has none, so the one before it carries the cost so far (a lower bound then)."""
-    with_result = [s for s in streams if segment_end(s)[1] is not None]
-    return with_result[-1] if with_result else streams[-1]
+    """The last stream with a result event."""
+    for s in reversed(streams):
+        if segment_end(s)[1] is not None:
+            return s
+    return streams[-1]
 
 
 def project_slug(work):
@@ -223,22 +221,6 @@ def remove_run_tmp(work):
         function(path)
     shutil.rmtree(tmp, onexc=writable)
     return size
-
-
-def account(stream, label, effort, out, estimate=ESTIMATE):
-    """Add this run to the owner's optional quota ledger script (the script itself ignores models that are not
-    Anthropic's). Never raises: the result says what happened, `estimate_exit` the script's exit code (None when it
-    did not run) and `estimate_note` why it did not run or how it failed."""
-    estimate = Path(estimate)
-    if not estimate.is_file():
-        return {'estimate_exit': None, 'estimate_note': 'skipped: the accounting script is absent on this machine'}
-    try:
-        done = subprocess.run([str(estimate), '--add-stream', str(stream), label, '--effort', effort],
-                              capture_output=True, text=True)
-        (out / 'add-stream.out').write_text(done.stdout + done.stderr)
-    except OSError as error:
-        return {'estimate_exit': None, 'estimate_note': f'failed: {error}'}
-    return {'estimate_exit': done.returncode, 'estimate_note': None}
 
 
 def output_limits(service_log):

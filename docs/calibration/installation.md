@@ -2,6 +2,8 @@
 
 本页保存本机的参数证据。通用方法见[调参目录](README.md)，历史与统计见[调优记录](../tuning.md)。
 
+> 历史说明：以下第 19–58 行为原 12 GB 机器（v0.1.42 / v0.1.43.1）时期的逐维调参记录；2026-11-26 迁移至 RTX 4070 Ti SUPER 16 GB 后，现行生产参数已切换为方案 A（`resident-experts: true`、`pool-affinity: auto`、`pool-workers: 0`、`adapt-async: 1`、`STRATA_ROUTE_PRIOR=1.5`、`STRATA_ROUTE_TAIL_SKIP=7`，见 [config/installation.json](../../config/installation.json)、[local-installation.md](../local-installation.md) 与 [调参报告](../../reports/v0.2.19/tune-4070tis/summary.md)）。
+
 ## 系统环境
 
 2026-10-11 起：前端计划任务以最高权限、Normal 优先级（Priority 4）运行；专家区使用 2 MB 大页（已授予“Lock pages in memory”）；页面文件固定 32768 MB，commit 上限 95.8 GiB。此前的 IQ3_XXS 第 0–4 维在 Below normal、无大页、页面文件 16384 MB 下完成；维内对照仍有效，绝对速度不与之后直接比较。
@@ -33,7 +35,7 @@
 
 ## IQ3_XXS
 
-2026-10-11 起在 Strata v0.1.42 上逐维调参。2026-10-13 升级到 v0.1.43.1 后参数沿用，未在新版重新测量；短检查中有 2/13 个请求开始时只剩 128–276 MiB 显存，引擎建议 `--vram-reserve-mib 1280`，512 是否需要重测待长任务观察。
+2026-10-11 起在 Strata v0.1.42 上逐维调参（历史 12 GB 机器记录；现行 16 GB 机器已改为方案 A，见文首说明与 `config/installation.json`）。2026-10-13 升级到 v0.1.43.1 后参数沿用，未在新版重新测量；短检查中有 2/13 个请求开始时只剩 128–276 MiB 显存，引擎建议 `--vram-reserve-mib 1280`，512 是否需要重测待长任务观察。
 
 | 参数维度 | 测试范围／次数 | 结论与选择 |
 | --- | --- | --- |

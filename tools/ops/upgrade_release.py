@@ -132,11 +132,13 @@ def engine_files(engine):
 
 def read_engine(engine, package, version, cuda_arch, shape=None):
     """Check every file against engine-component.json, whose SHA must equal the release feed's manifest_sha256."""
-    seen, manifest_bytes, build = {}, None, None
+    seen, seen_lower, manifest_bytes, build = {}, set(), None, None
     for name, info, archive in engine_files(engine):
         # Windows paths are case-insensitive, so names that differ only in case collide too.
-        if name.lower() in {n.lower() for n in seen}:
+        lower = name.lower()
+        if lower in seen_lower:
             raise RuntimeError('Duplicate engine archive entry: ' + name)
+        seen_lower.add(lower)
         stream, digest, size = archive.extractfile(info), hashlib.sha256(), 0
         data = b'' if name in (MANIFEST, 'BUILD.json') else None
         while chunk := stream.read(CHUNK):
@@ -215,6 +217,7 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89, shape_archive=No
         # top-level AGENTS.md are installed, and engine/CMakeLists.txt is read for the version check.
         has_terminal_layout = prefix + 'terminal/serve/server.py' in archive.namelist()
         cmake = None
+        writes_lower = set()
         for info in archive.infolist():
             if info.is_dir():
                 continue
@@ -229,8 +232,10 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89, shape_archive=No
                 elif name != 'AGENTS.md':
                     continue
             data, relative = archive.read(info), 'runtime/Strata/' + member(name)
-            if relative.lower() in {r.lower() for r in writes}:
+            lower = relative.lower()
+            if lower in writes_lower:
                 raise RuntimeError('Duplicate source archive entry: ' + relative)
+            writes_lower.add(lower)
             writes[relative] = (data, hashlib.sha256(data).hexdigest())
     # The source's own trusted keys must be the pinned ones, so the installed Control trusts no other key.
     shipped = json.loads(writes['runtime/Strata/' + KEYS][0])
@@ -284,8 +289,11 @@ def upgrade(root, metadata, source, engine, feed, cuda_arch=89, shape_archive=No
                     removals.add(relative)
     unchanged = {r for r, (_, digest) in writes.items() if (root / r).is_file() and sha(root / r) == digest}
     writes = {r: v for r, v in writes.items() if r not in unchanged}
-    backup = ROOT / '.tmp/maintenance-backups' / ('release-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
+    backups_dir = ROOT / '.tmp/maintenance-backups'
+    backup = backups_dir / ('release-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
     backup.mkdir(parents=True)
+    for stale in sorted(backups_dir.glob('release-backup-*'), reverse=True)[3:]:
+        shutil.rmtree(stale, ignore_errors=True)
     before = {}
     for relative in sorted(set(writes) | removals):
         target = root / relative

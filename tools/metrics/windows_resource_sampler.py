@@ -18,8 +18,8 @@ def sample(root, output, stop, max_seconds=1800):
         nvml=ctypes.WinDLL('nvml.dll')
         if nvml.nvmlInit_v2()!=0 or nvml.nvmlDeviceGetHandleByIndex_v2(0,ctypes.byref(handle))!=0:nvml=None
     except (OSError,AttributeError):pass
-    expected={os.path.normcase(str(Path(root)/'runtime/Strata'/part)) for part in ('engine/strata.exe','shape_engines/q4_lite/strata-q4-lite.exe','shape_engines/q4_lite/strata.exe')}
-    previous={};psutil.cpu_percent();started=time.monotonic()
+    expected={os.path.normcase(str(Path(root)/'runtime/Strata/engine/strata.exe'))}
+    previous={};cached_pids=[];psutil.cpu_percent();started=time.monotonic()
     with Path(output).open('x',encoding='utf-8') as stream:
         limit=float(max_seconds)
         while not Path(stop).exists() and time.monotonic()-started<limit:
@@ -27,15 +27,24 @@ def sample(root, output, stop, max_seconds=1800):
             row={'at':at,'cpu_percent':psutil.cpu_percent(),'available_ram_bytes':vm.available,
                  'ram_used_bytes':vm.total-vm.available,'model_processes':[],'gpu':None}
             freq=psutil.cpu_freq();row['cpu_frequency_mhz']=freq.current if freq else None
-            for p in psutil.process_iter(['pid','exe']):
+            procs=[]
+            if cached_pids:
+                for pid in cached_pids:
+                    try:
+                        p=psutil.Process(pid)
+                        if os.path.normcase(p.exe() or '') in expected:procs.append(p)
+                    except (psutil.Error,OSError):pass
+            if not procs:
+                procs=[p for p in psutil.process_iter(['pid','exe']) if os.path.normcase(p.info['exe'] or '') in expected]
+                cached_pids=[p.pid for p in procs]
+            for p in procs:
                 try:
-                    if os.path.normcase(p.info['exe'] or '') not in expected:continue
                     m=p.memory_info();t=p.cpu_times();total=t.user+t.system;old=previous.get(p.pid)
                     row['model_processes'].append({'pid':p.pid,'working_set_bytes':m.rss,
                         'private_bytes':getattr(m,'private',None),'page_fault_count':getattr(m,'num_page_faults',None),
                         'cpu_percent_of_machine':(100*(total-old[1])/(at-old[0])/psutil.cpu_count() if old and at>old[0] else None)})
                     previous[p.pid]=(at,total)
-                except (psutil.Error,OSError):continue
+                except (psutil.Error,OSError):cached_pids=[pid for pid in cached_pids if pid!=p.pid]
             if nvml:
                 mem=Memory();util=Utilization()
                 if nvml.nvmlDeviceGetMemoryInfo(handle,ctypes.byref(mem))==0 and nvml.nvmlDeviceGetUtilizationRates(handle,ctypes.byref(util))==0:

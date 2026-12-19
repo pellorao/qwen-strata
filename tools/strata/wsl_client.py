@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.request
 from tools.metrics.prompt_policy import compaction_config
-from tools.strata.native_cli_binding import CODEX
+from tools.strata.native_cli_binding import pinned_codex
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -99,7 +99,8 @@ class Client:
         self.events = (out / 'events.jsonl').open('a', encoding='utf-8')
         self.stderr = (out / 'stderr.log').open('a', encoding='utf-8')
         # The native binary ARW runs use (native_cli), not the npm wrapper on PATH.
-        self.proc = subprocess.Popen([str(CODEX), '--no-daemon', *overrides, 'app-server'],
+        codex_executable = pinned_codex()['executable']
+        self.proc = subprocess.Popen([codex_executable, '--no-daemon', *overrides, 'app-server'],
             cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=self.stderr, start_new_session=True)
         self.messages, self.responses = [], queue.Queue()

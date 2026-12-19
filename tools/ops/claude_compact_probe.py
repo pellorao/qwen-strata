@@ -22,6 +22,7 @@ Isolation (measurement rule "Claude Code 测试隔离"): fresh HOME and CLAUDE_C
 `--setting-sources user`, `--strict-mcp-config`, and a throwaway working directory outside the home directory.
 """
 import argparse
+import functools
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.machinery import SourceFileLoader
 import json
@@ -153,9 +154,14 @@ def deepseek_env_for(limits, model):
     return build
 
 
+@functools.cache
+def _qwen_agent_module():
+    return SourceFileLoader('qwen_agent', str(AGENT)).load_module()
+
+
 def agent_environment(base, model, effort, tier, blocking_override=True):
     """The variables qwen-agent itself gives Claude Code, pointed at `base` with a fake key."""
-    agent = SourceFileLoader('qwen_agent', str(AGENT)).load_module()
+    agent = _qwen_agent_module()
     frontend = type('Frontend', (), {'base': base, 'key': 'fake-loopback'})()
     _, environment = agent.claude(frontend, model, effort, tier, [])
     if not blocking_override:
