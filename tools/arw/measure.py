@@ -20,7 +20,7 @@ import subprocess
 import threading
 
 from tools.arw import pin as arw_pin, run as arw_run
-from tools import guard_runs
+from tools.ops.measurement_host import MeasurementHost
 
 KEEP = ('score.json', 'candidates.json', 'agent.json', 'run.json')
 EXPECTED_SECONDS = 3600  # one instance: ARW's model work limit
@@ -57,7 +57,7 @@ class StartupWatch(threading.Thread):
     def __init__(self, expected, read=arw_run.health, abort=None):
         super().__init__(daemon=True)
         self.expected, self.read, self.abort = expected, read, abort
-        self.binding, self.stopped = None, threading.Event()
+        self.binding, self.error, self.stopped = None, None, threading.Event()
 
     def run(self):
         while not self.stopped.wait(POLL if self.binding is None else 1e9):
@@ -65,6 +65,11 @@ class StartupWatch(threading.Thread):
                 binding = arw_run.startup_binding(self.read(), self.expected)
             except OSError:
                 continue
+            except Exception as exc:
+                self.error = exc
+                if self.abort is not None:
+                    self.abort()
+                return
             if binding['ok'] is not None:
                 self.binding = binding
                 if not binding['ok'] and self.abort is not None:
@@ -100,57 +105,65 @@ def load_records(out):
     return json.loads(path.read_text()) if path.is_file() else []
 
 
+def stop_resident_model(folder, host_factory=MeasurementHost):
+    """Acquire lease, stop any resident model, verify stopped, and release lease so ARW starts cold."""
+    with host_factory().controller(Path(folder)) as owner:
+        if owner.call('/model/status')['status'] != 'stopped':
+            owner.stop()
+            if owner.call('/model/status')['status'] != 'stopped':
+                raise RuntimeError('Resident model did not stop before ARW batch')
+
+
 def run_cell(work, scenario, out, count, effort=arw_run.EFFORT, first=1, instance=arw_run.run_instance,
              max_starts=None, model=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     expected = arw_run.expected_startup_sha()
-    # max_starts: a caller that runs several cells by design (tuning blocks) states its own cap
-    guard_runs.rate(f'qwen-strata/arw-cell-{scenario}', max_starts or count * 2 + 2, 6 * 3600)
+    stop_resident_model(out / 'cold-start')
     session = 'qs-' + arw_run.sha(str(out.resolve()).encode())[:8]  # one session directory per cell
     records = load_records(out)  # resume: earlier instances count and stay in the records
     valid = sum(1 for r in records if r['valid'])
     number = max([first] + [int(r['name'][1:]) + 1 for r in records])
     streak = (None, 0)
-    with guard_runs.registered(f'qwen-strata/arw-{scenario}', 'codex', model=arw_run.model_id(model, work=work),
-                               effort=effort, home=str(arw_run.paths(work)['codex_home'])):
-        while valid < count:
-            name = f'a{number}'
-            processes = []
-            abort = killer(processes)
-            watch = StartupWatch(expected, abort=abort)
-            watch.start()
-            extra = {'model': model} if model is not None else {}
-            result, path, seconds = instance(work, scenario, name, session=session, effort=effort,
-                                             started=abort.register, **extra)
-            watch.stopped.set()
-            if watch.binding is not None:
-                save(out / 'binding.json', watch.binding)
-                if not watch.binding['ok']:
-                    raise RuntimeError(f'startup prompt check failed: {watch.binding}')
-            status, state = result.get('status'), validity(result)
-            reason = None if state.get('valid') else (state.get('notes') or result.get('stage') or status)
-            if status == 'succeeded' and path.exists():
-                store(path, out / name)
-            record = {'name': name, 'status': status, 'valid': bool(state.get('valid')), 'reason': reason,
-                      'seconds': round(seconds)}
-            records.append(record)
-            save(out / f'{name}-result.json', result)
-            print(json.dumps(record, ensure_ascii=False), flush=True)
+    while valid < count:
+        name = f'a{number}'
+        processes = []
+        abort = killer(processes)
+        watch = StartupWatch(expected, abort=abort)
+        watch.start()
+        extra = {'model': model} if model is not None else {}
+        result, path, seconds = instance(work, scenario, name, session=session, effort=effort,
+                                         started=abort.register, **extra)
+        watch.stopped.set()
+        if getattr(watch, 'error', None) is not None:
+            raise RuntimeError(f'startup prompt watch failed: {watch.error}')
+        if watch.binding is not None:
+            save(out / 'binding.json', watch.binding)
+            if not watch.binding['ok']:
+                raise RuntimeError(f'startup prompt check failed: {watch.binding}')
+        status, state = result.get('status'), validity(result)
+        reason = None if state.get('valid') else (state.get('notes') or result.get('stage') or status)
+        if status == 'succeeded' and path.exists():
+            store(path, out / name)
+        record = {'name': name, 'status': status, 'valid': bool(state.get('valid')), 'reason': reason,
+                  'seconds': round(seconds)}
+        records.append(record)
+        save(out / f'{name}-result.json', result)
+        print(json.dumps(record, ensure_ascii=False), flush=True)
+        save(out / 'records.json', records)
+        if seconds > 2 * EXPECTED_SECONDS:
+            raise RuntimeError(f'{name} took {seconds:.0f} s, over twice the expected {EXPECTED_SECONDS} s; check before continuing')
+        number += 1
+        if record['valid']:
+            valid, streak = valid + 1, (None, 0)
+            continue
+        word = str(reason).split(':')[0]
+        streak = (word, streak[1] + 1 if streak[0] == word else 1)
+        if status != 'succeeded' or streak[1] >= VOID_STOP.get(word, 2):
             save(out / 'records.json', records)
-            if seconds > 2 * EXPECTED_SECONDS:
-                raise RuntimeError(f'{name} took {seconds:.0f} s, over twice the expected {EXPECTED_SECONDS} s; check before continuing')
-            number += 1
-            if record['valid']:
-                valid, streak = valid + 1, (None, 0)
-                continue
-            word = str(reason).split(':')[0]
-            streak = (word, streak[1] + 1 if streak[0] == word else 1)
-            if status != 'succeeded' or streak[1] >= VOID_STOP.get(word, 2):
-                save(out / 'records.json', records)
-                raise RuntimeError(f'stopped at {name}: {status} / {reason} (x{streak[1]}); see {out}')
-            if len(records) >= count * 2:
-                raise RuntimeError('more than twice the planned instances were needed')
+            raise RuntimeError(f'stopped at {name}: {status} / {reason} (x{streak[1]}); see {out}')
+        if len(records) >= count * 2:
+            raise RuntimeError('more than twice the planned instances were needed')
     save(out / 'records.json', records)
     return records
 

@@ -22,7 +22,6 @@ import signal
 import subprocess
 import time
 
-from tools import guard_runs
 from tools.tuning import staged_decision, window_bank
 from tools.tuning.codex_overrides import CATALOG, ROOT, codex_overrides, isolation, toml_value
 from tools.tuning.codex_rollout import ack_problems, analyse_session, message_text, rollout, turn_label, window_effect
@@ -31,7 +30,6 @@ from tools.strata.native_cli_binding import CODEX
 STARTUP = ROOT / 'config/prompts/startup-instructions.txt'
 TIERS = {156584: 100000, 206584: 150000}
 KILL_GRACE_SECONDS = 5          # SIGTERM to the session's process group, then SIGKILL
-START_CAP = (600, 3600)         # model process starts per hour (a turn is one `codex exec`); a loop restarting the workload stops here (usage_guard rate net)
 ENGINE_IDLE_LIMIT_SECONDS = 120  # a cancelled request must leave Strata idle within this
 
 
@@ -87,13 +85,10 @@ def run_limited(command, prompt, out, cwd, env, timeout):
     """Run in its own process group; at the hard limit kill the whole group (Codex and every shell it started).
     Returns the exit code, or 'timeout'.  Killing Codex drops its HTTP stream, which makes the frontend and then
     Strata cancel the generation (`wait_engine_idle` confirms it)."""
-    guard_runs.rate('qwen-strata:codex_workload', *START_CAP)
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
                                cwd=cwd, env=env, start_new_session=True)
     try:
-        with guard_runs.registered('qwen-strata:codex_workload', 'codex-local', pid=process.pid,
-                                   home=(env or {}).get('CODEX_HOME')):   # the model is Strata, not the Codex plan
-            process.communicate(prompt, timeout=max(timeout, 0.1))
+        process.communicate(prompt, timeout=max(timeout, 0.1))
         return process.returncode
     except subprocess.TimeoutExpired:
         for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -134,17 +129,23 @@ def codex_exec(args, workspace, home, key, prompt, log, timeout, resume=None):
                *args, '-']
     # Codex runs inside the workspace, so a relative CODEX_HOME would not resolve there.
     env = dict(os.environ, CODEX_HOME=str(Path(home).resolve()), STRATA_API_KEY=key)
+    log_path = Path(log)
+    offset = log_path.stat().st_size if log_path.exists() else 0
     started = time.monotonic()
-    with open(log, 'a') as out:
+    with open(log_path, 'a') as out:
         code = run_limited(command, prompt, out, workspace, env, timeout)
     thread = None
-    for line in Path(log).read_text(errors='replace').splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if event.get('type') == 'thread.started':
-            thread = event.get('thread_id')
+    if resume is None:
+        with open(log_path, 'rb') as stream:
+            stream.seek(offset)
+            added = stream.read().decode('utf-8', errors='replace')
+        for line in added.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get('type') == 'thread.started':
+                thread = event.get('thread_id')
     return code, thread, time.monotonic() - started
 
 
@@ -157,6 +158,7 @@ def run_conversation(plan, sequence, folder, args_for, key, settle, seconds_limi
     home.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=workspace, check=True)
     log, thread, turns, timed_out = folder / 'codex.jsonl', None, [], False
+    args = args_for(folder)
     deadline = time.monotonic() + seconds_limit
     log_start = mark() if mark else None
     for item in sequence:
@@ -164,7 +166,7 @@ def run_conversation(plan, sequence, folder, args_for, key, settle, seconds_limi
         if left <= 0:
             timed_out = True
             break
-        code, started, seconds = codex_exec(args_for(folder), workspace, home, key, item['text'], log, left,
+        code, started, seconds = codex_exec(args, workspace, home, key, item['text'], log, left,
                                             resume=thread)
         thread = thread or started
         turns.append({'turn': item['label'], 'exit': code, 'seconds': seconds})
@@ -251,11 +253,21 @@ def session_records(log, sessions, offset):
     return grouped
 
 
+def verify_pinned_codex(plan):
+    from tools.strata.native_cli_binding import pinned_codex
+    bound = pinned_codex()
+    expected = (plan.get('fixed_conditions') or {}).get('native_cli_sha256')
+    if expected and bound['sha256'] != expected:
+        raise ValueError('Native Codex binary differs from the frozen plan')
+    return bound
+
+
 def run_window_block(plan, data, name, slots, out):
     """The window instances of one condition back to back under one lease and one load (measurement rule 预热与连跑):
     start the model on the condition's tier -> verify it -> an unscored warm-up conversation (the opening and the
     first `warmup_batches` batches of the same workload, its own thread) -> each scored instance in a fresh thread ->
     stop the model and capture the engine log, split into per-instance windows.  Returns the instance records."""
+    verify_pinned_codex(plan)
     from tools.ops.measurement_host import MeasurementHost
     from tools.strata.engine_log import stop_and_capture_engine_log
     from tools.metrics.strata_tokens import engine_rates, sum_engine_tokens, task_rates
@@ -412,6 +424,7 @@ def cleanup_instance(here):
 def run(plan_path, out, limit=None):
     """Run the scheduled instances not yet done; stop at the end of the round so the staged decision can be taken."""
     plan, data = load_plan(plan_path)
+    verify_pinned_codex(plan)
     if (plan.get('authorization') or {}).get('approved') is not True:
         raise ValueError('This plan is not approved for model runs')
     out = Path(out).resolve()

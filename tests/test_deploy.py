@@ -167,6 +167,27 @@ class DeployTests(unittest.TestCase):
         for template in qwen4:
             self.assertIn('qwen4_mtp', json.loads(template.read_text()), template.name)
 
+    def test_deploy_prunes_older_backup_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_root = tmp_path / 'repo'
+            install_root = tmp_path / 'install'
+            (install_root / 'runtime/Strata/.venv').mkdir(parents=True)
+            (fake_root / '.tmp/maintenance-backups/deploy-20260101-000000-000000').mkdir(parents=True)
+            (fake_root / 'README.md').parent.mkdir(parents=True, exist_ok=True)
+            (fake_root / 'README.md').write_text('manual\n')
+            host = {'installation_root': str(install_root), 'frontend_url': 'http://127.0.0.1:1', 'models': ['IQ3_XXS']}
+            with patch.object(deploy, 'ROOT', fake_root), \
+                 patch.object(deploy, 'load_host', return_value=host), \
+                 patch.object(deploy, 'local_path', return_value=install_root), \
+                 patch.object(deploy, 'deployment_files', return_value={'README.md': 'README.md'}), \
+                 patch.object(deploy, 'source_bytes', return_value=b'manual\n'), \
+                 patch.object(deploy, 'write_manifest'):
+                result = deploy.deploy(docs_only=True)
+            remaining = sorted(p.name for p in (fake_root / '.tmp/maintenance-backups').iterdir())
+            self.assertEqual(remaining, [Path(result['backup']).name])
+            self.assertNotIn('deploy-20260101-000000-000000', remaining)
+
 
 if __name__ == '__main__':
     unittest.main()

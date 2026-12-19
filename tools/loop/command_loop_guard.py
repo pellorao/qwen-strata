@@ -62,7 +62,7 @@ def _observe_progress(machine, record, result, folder):
     for name, expected in (record['selection']['command_loop_guard'].get('implementation_sha256') or {}).items():
         if name not in ('progress_guard.py', 'native_command_evidence.py', 'command_loop_guard.py'):
             raise ValueError('Unknown bound progress guard component')
-        if hashlib.sha256((ROOT / 'tools' / name).read_bytes()).hexdigest() != expected:
+        if hashlib.sha256((ROOT / 'tools/loop' / name).read_bytes()).hexdigest() != expected:
             raise ValueError('Frozen progress guard implementation changed')
     observe_artifact(state, artifact_observation(record['report']))
     facts = (result.get('snapshot') or {}).get('commandFacts', [])
@@ -99,15 +99,6 @@ def progress_continuation_feedback(record, result, folder):
     for hint in hints:
         _record_progress_event(directory, record, result, hint)
     return '\n\n'.join(h['instruction'] for h in hints)
-
-
-def progress_external_report_reset(record, folder):
-    from tools.loop.progress_guard import ALGORITHM, observe_artifact
-    policy = record.get('selection', {}).get('command_loop_guard') or {}
-    if policy.get('enabled') and policy.get('algorithm') == ALGORITHM:
-        _, path, state = _progress_state(record, folder)
-        observe_artifact(state, artifact_observation(record['report']), external_reset=True)
-        _save_progress(path, state)
 
 
 def observe_command_loops(machine,record,result,folder):

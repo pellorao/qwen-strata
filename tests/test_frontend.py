@@ -214,6 +214,14 @@ class DefaultTests(unittest.TestCase):
         body = frontend.apply_reasoning_defaults({'reasoning_budget_tokens': 1}, '/v1/chat/completions', self.installed)
         self.assertEqual(body['reasoning_budget_tokens'], 1)
 
+    def test_null_output_limit_is_replaced_with_default(self):
+        chat = frontend.apply_reasoning_defaults({'max_tokens': None}, '/v1/chat/completions', self.installed)
+        self.assertEqual(chat['max_tokens'], 24576)
+        self.assertEqual(chat['reasoning_budget_tokens'], 8192)
+        resp = frontend.apply_reasoning_defaults({'max_output_tokens': None}, '/v1/responses', self.installed)
+        self.assertEqual(resp['max_output_tokens'], 24576)
+        self.assertEqual(resp['reasoning_budget_tokens'], 8192)
+
     def test_claude_code_messages_get_the_effort_budget(self):
         # As Claude Code 2.1.296 sends them (captured from a local stand-in server).
         sent = {'max_tokens': 57344, 'thinking': {'type': 'adaptive', 'display': 'omitted'},
@@ -863,6 +871,46 @@ class ConcurrencyTests(unittest.TestCase):
             reply = conn.getresponse()
             self.assertEqual(reply.status, 403)
             reply.read()
+        finally:
+            conn.close()
+            server.shutdown()
+            server.server_close()
+            upstream.shutdown()
+            upstream.server_close()
+
+    def test_passthrough_sse_closes_cleanly_on_upstream_incomplete_read(self):
+        class TruncatedChunkedUpstream(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Transfer-Encoding', 'chunked')
+                self.end_headers()
+                chunk = b'data: partial\n\n'
+                self.wfile.write(f'{len(chunk):x}\r\n'.encode() + chunk + b'\r\n')
+                self.wfile.flush()
+                self.close_connection = True
+
+        upstream = serve(TruncatedChunkedUpstream)
+        server = serve(frontend.Handler)
+        front = new_test_frontend()
+        front.model.port = upstream.server_port
+        server.frontend = front
+        conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+        try:
+            key = front.acquire()['key']
+            front.start(key, {})
+            conn.request('POST', '/strata/v1/chat/completions',
+                         json.dumps({'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}),
+                         {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            reply = conn.getresponse()
+            self.assertEqual(reply.status, 200)
+            self.assertIn(b'data: partial', reply.read())
         finally:
             conn.close()
             server.shutdown()

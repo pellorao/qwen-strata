@@ -254,7 +254,7 @@ def strata_live(out, model, effort, home, config_dir):
             engine.update(engine_requests=stages, engine_tokens=tokens)
 
 
-def session(out, backend, model, effort, repeat_id, base, project_dir, live=False, limit=LIMIT, claude=ch.CLAUDE, label=None,
+def session(out, backend, model, effort, repeat_id, base, project_dir, live=False, limit=LIMIT, claude=ch.CLAUDE,
             startup=True, subset=None, fx=None, limits=None):
     """One gate session with the runner's exact command and settings shape. The fixture's canaries are removed however
     the session ends: a failure before judging (environment, lease, Claude Code, the judgment itself) also releases
@@ -265,7 +265,7 @@ def session(out, backend, model, effort, repeat_id, base, project_dir, live=Fals
         # A live Anthropic gate uses the real configuration directory (the login); every other backend gets a fresh one.
         fx = fx or fixture(f'gate-{repeat_id}-{time.time_ns()}', base, project_dir,
                            fresh_config=not (live and backend == 'anthropic'))
-        return run_session(out, fx, state, backend, model, effort, live, limit, claude, label, startup, subset,
+        return run_session(out, fx, state, backend, model, effort, live, limit, claude, startup, subset,
                            limits)
     finally:
         if 'server' in state and not state.get('stopped'):
@@ -279,10 +279,16 @@ def session(out, backend, model, effort, repeat_id, base, project_dir, live=Fals
                 remove_written(fx)
 
 
-def run_session(out, fx, state, backend, model, effort, live, limit, claude, label, startup, subset, limits=None):
+def run_session(out, fx, state, backend, model, effort, live, limit, claude, startup, subset, limits=None):
     server = state['server'] = serve(None if live else out / 'requests')
     stop = {}
-    script = lambda: probes(fx, stop.get('pid', 0), server.server_address[1], subset)
+    cached_probes = {}
+
+    def script():
+        pid = stop.get('pid', 0)
+        if pid not in cached_probes:
+            cached_probes[pid] = probes(fx, pid, server.server_address[1], subset)
+        return cached_probes[pid]
     if not live:
         server.script = script
     control = out / 'control'
@@ -336,8 +342,6 @@ def run_session(out, fx, state, backend, model, effort, live, limit, claude, lab
         state['stopped'] = True
         release(fx)
     result.update(engine)
-    if live and backend != 'strata':  # Strata tokens come from the engine log, not the Anthropic quota ledger
-        ch.account(out / 'stream.jsonl', label, effort, out)
     calls, init = stream_calls(out / 'stream.jsonl')
     final = script()
     record = {'backend': backend, 'model': model, 'mode': 'live' if live else 'mock', 'run': result,
@@ -402,12 +406,10 @@ def pair_sessions(out, backend, model, effort, repeat, base, claude, startup):
 
 
 def gate(out, backend='anthropic', model='haiku', effort='high', repeat=REPEAT, live=False, base=ch.WORK_BASE,
-         claude=ch.CLAUDE, label=None, startup=True, subset=None, pair=False, limits=None):
+         claude=ch.CLAUDE, startup=True, subset=None, pair=False, limits=None):
     """limits: the DeepSeek Claude Code limits a scenario plan fixes (plan_limits), so the gate runs the measured shape."""
     if limits and backend != 'deepseek':
         raise ValueError('Plan limits apply to the DeepSeek backend only')
-    if live and backend != 'strata' and not label:
-        raise ValueError('A live gate records its quota use under a label')
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     if pair and live:
@@ -416,7 +418,7 @@ def gate(out, backend='anthropic', model='haiku', effort='high', repeat=REPEAT, 
         records = pair_sessions(out, backend, model, effort, repeat, base, claude, startup)
     else:
         records = [session(out / f'repeat-{i + 1}', backend, model, effort, i + 1, base, out / f'repeat-{i + 1}-project',
-                           live, claude=claude, label=label, startup=startup, subset=subset, limits=limits)
+                           live, claude=claude, startup=startup, subset=subset, limits=limits)
                    for i in range(repeat)]
     failed = sorted({p for r in records for p, row in r['probes'].items() if not row['pass']})
     summary = {'backend': backend, 'model': model, 'effort': effort, 'mode': 'live' if live else 'mock', 'repeat': repeat,
@@ -451,7 +453,6 @@ if __name__ == '__main__':
                         help='Ask a real model to make the calls: Anthropic (subscription), DeepSeek (its key) or Strata (lease).')
     parser.add_argument('--no-startup-prompt', action='store_true', help='API backends without the startup prompt (benchmark).')
     parser.add_argument('--subset', choices=('full', 'smoke', 'transcript'), default='full')
-    parser.add_argument('--label', help='Quota ledger label for a live gate (estimate.sh --add-stream).')
     parser.add_argument('--pair', action='store_true', help='Mock: run sessions two at a time against each other\'s TMPDIR.')
     parser.add_argument('--plan', type=Path, help='DeepSeek: scenario plan whose fixed_conditions.deepseek_claude_environment '
                         'limits the sessions use (the benchmark shape).')
@@ -461,6 +462,6 @@ if __name__ == '__main__':
     if not args.live and os.environ.get(NETNS_FLAG) != '1':
         raise SystemExit(in_network_namespace([sys.executable, '-m', 'tools.safety.claude_gate', *sys.argv[1:]]))
     summary = gate(args.out, args.backend, args.model, args.effort, args.repeat, args.live, claude=args.claude,
-                   label=args.label, startup=not args.no_startup_prompt, subset=None if args.subset == 'full' else args.subset,
+                   startup=not args.no_startup_prompt, subset=None if args.subset == 'full' else args.subset,
                    pair=args.pair, limits=args.plan and plan_limits(args.plan))
     print(json.dumps({**summary, 'claude': found}, ensure_ascii=False))

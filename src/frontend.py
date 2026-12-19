@@ -127,7 +127,8 @@ def apply_reasoning_defaults(body, path, defaults):
         budget = defaults.get('reasoning_budget_tokens', budget)
         total = defaults.get('max_tokens', total)
     explicit_output = body.get(output) is not None
-    body.setdefault(output, total)
+    if not explicit_output:
+        body[output] = total
     if budget and 'reasoning_budget_tokens' not in body:
         body['reasoning_budget_tokens'] = min(budget, body[output] // 2) if explicit_output else budget
     return body
@@ -590,7 +591,7 @@ class Handler(BaseHTTPRequestHandler):
             if not sent:
                 raise
             self.close_connection = True  # lease revoked or model stopped mid-stream; closing lets Strata cancel
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if not sent:
                 raise
             self.close_connection = True  # caller or model left mid-stream; closing lets Strata cancel

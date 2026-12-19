@@ -18,9 +18,9 @@ Responses 请求用 reasoning.effort；原生 Chat 用 reasoning_effort。Codex 
 | medium | 4096 | 16384 |
 | high | 8192 | 24576 |
 
-前端按请求补齐预算；若另设 max_output_tokens，思考预算还会被限制到总输出的一半。上限不是实际思考长度；reasoning token usage 当前不足以可靠计算后者。none 可关闭思考，xhigh/max 与 high 同预算，均不作为本次三档测量的额外维度。
+前端按请求补齐预算；若另设 max_output_tokens，思考预算还会被限制到总输出的一半。上限不是实际思考长度；reasoning token usage 当前不足以可靠计算后者。服务不支持 `none` 档（指定 `none` 返回 400）；xhigh/max 与 high 同预算，均不作为本次三档测量的额外维度。
 
-窗口和压缩阈值取部署配置中该模型的首个 `context_tiers` 档位。调用方同步设置自己的 `model_context_window`、`model_auto_compact_token_limit` 及所选模型 catalog 窗口。输入加输出预算超限返回 400，不静默裁剪。压缩阈值、提示与历史由调用方管理，见[压缩方案](compaction-options.md)。
+窗口和压缩阈值取部署配置中该模型的首个 `context_tiers` 档位。调用方同步设置自己的 `model_context_window`、`model_auto_compact_token_limit` 及所选模型 catalog 窗口。服务默认开启 `fit_max_tokens`，输入加输出预算超限时将输出上限缩短至剩余空间，仅输入本身超出窗口时返回 400。压缩阈值、提示与历史由调用方管理，见[压缩方案](compaction-options.md)。
 
 ## 调用方独占要求
 
@@ -34,7 +34,7 @@ Chat、Responses、Messages分别发往前端`/strata/v1/chat/completions`、`/s
 
 请求由原生Strata直接处理：Responses支持function/custom工具、命名空间、additional_tools及推理内容回放（不支持客户端tool_search，日常catalog已关闭`supports_search_tool`，MCP工具内联发送）；托管`web_search`由前端经Brave执行（设`web_search = "live"`），其他托管工具被原生服务丢弃。工具发现、MCP及其他工具仍由harness执行，服务不自行压缩。原生Responses的协议细节（加密输入、previous_response_id、流错误事件）以新版Codex实测为准。
 
-安装`config/model-catalog.json`只描述模型事实（名称、推理档位、窗口、文本输入、搜索工具类型、各自本地auto_review_model_override），基础指令取自所装Codex版本的luna条目，由`tools/ops/model_catalog.py`生成，窗口取各量化在部署配置`context_tiers`中的第一档，部署时再按本机档位写入；工作范围约束放在场景提示词和沙箱权限中。ARW测量使用`benchmarks/reviewer-suite-v1/catalogs/`下冻结的catalog，不使用这份日常catalog。日常使用推荐安装目录`bin/qwen-agent`启动脚本。使用时在app-server启动时加载catalog；晚到的线程配置可能不会更新已构建的模型目录。是否启用auto_review由调用方决定，原生风险策略通常允许低/中风险行为，即使授权低或未知；它不提供绝对写路径边界。更严格隔离是本工程默认关闭的可选功能，见[沙箱模式](../reports/v0.1.38/safety-20261004/sandbox-modes.md)。
+安装`config/model-catalog.json`只描述模型事实（名称、推理档位、窗口、文本输入、搜索工具类型、各自本地auto_review_model_override），基础指令取自所装Codex版本的luna条目，由`tools/ops/model_catalog.py`生成，窗口取各量化在部署配置`context_tiers`中的第一档，部署时再按本机档位写入；工作范围约束放在场景提示词和沙箱权限中。ARW 测量通过 `tools/arw/run.py` 将安装目录的 `config/model-catalog.json` 复制为隔离 Codex 主目录的 `models_cache.json`（v1 套件与旧目录已归档至 tag `reviewer-bench-v1`）。日常使用推荐安装目录`bin/qwen-agent`启动脚本。使用时在app-server启动时加载catalog；晚到的线程配置可能不会更新已构建的模型目录。是否启用auto_review由调用方决定，原生风险策略通常允许低/中风险行为，即使授权低或未知；它不提供绝对写路径边界。更严格隔离是本工程默认关闭的可选功能，见[沙箱模式](../reports/v0.1.38/safety-20261004/sandbox-modes.md)。
 
 Codex app-server 是会话和工具调度接口，不是模型服务器。验收须真正使用 Linux codex/app-server；从 WSL 调用 Windows codex.exe 仍会使用 Windows 执行环境。模型 API 与工具执行网络应分开管理，模型连通不意味着工具可以外连。
 

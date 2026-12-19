@@ -222,7 +222,7 @@ def kv_facts(log):
 DISK_READS='''import json,sys,os
 from pathlib import Path
 import psutil
-expected={os.path.normcase(str(Path(sys.argv[1])/'runtime/Strata'/part)) for part in ('engine/strata.exe','shape_engines/q4_lite/strata-q4-lite.exe','shape_engines/q4_lite/strata.exe')}
+expected={os.path.normcase(str(Path(sys.argv[1])/'runtime/Strata/engine/strata.exe'))}
 disks=psutil.disk_io_counters(perdisk=True)
 process=None
 for p in psutil.process_iter(['pid','exe']):
@@ -321,8 +321,12 @@ def run_case(host,plan,workload,job,folder):
                 status,row['load_seconds']=owner.start(**options);health=status['native_health'];startup=health['startup_instructions']
                 save(folder/'start-status.json',{'status':status['status'],'max_context':health.get('max_context'),
                     'model_pid':status.get('model_pid'),'startup_instructions':startup})
-                # a plan may select a longer capacity through the engine override; the default stays the 156584 tier
-                expected_ctx=options.get('context_window',options['engine_overrides'].get('max-context',options['engine_overrides'].get('max-ctx',156584)))
+                from tools.ops.deployment_source import published_tier
+                expected_ctx=options.get('context_window')
+                if expected_ctx is None:
+                    expected_ctx=options['engine_overrides'].get('max-context',options['engine_overrides'].get('max-ctx'))
+                if expected_ctx is None:
+                    expected_ctx=published_tier(model)['context_window']
                 if health.get('max_context')!=int(expected_ctx):
                     raise RuntimeError('Actual capacity or startup policy differs')
                 verify_loaded_startup(startup,plan['prompt_binding']['startup_sha256'])
@@ -338,9 +342,15 @@ def run_case(host,plan,workload,job,folder):
                         save(folder/'effective-engine-environment.json',[{'pid':binding[0]['pid'],'environment':actual,'source':'native_health'}])
                     if actual!=expected:
                         raise RuntimeError('Effective engine environment differs from selected condition')
+                log_text=None
+                def load_log():
+                    nonlocal log_text
+                    if log_text is None:
+                        log_text=host.log_bytes_since(model,offset).decode(errors='replace')
+                    return log_text
                 if plan.get('schema')=='conditions-v2':
                     from src.model_process import BOOL_FLAGS
-                    started=re.findall(r'engine started: (.*)',host.log_bytes_since(model,offset).decode(errors='replace'))
+                    started=re.findall(r'engine started: (.*)',load_log())
                     args=started[-1].split() if started else []
                     effective={k:(('--'+k in args)if k in BOOL_FLAGS else(args[args.index('--'+k)+1]if '--'+k in args else None))for k in options['engine_overrides']}
                     save(folder/'effective-engine-args.json',effective);row['effective_args']=effective
@@ -349,7 +359,7 @@ def run_case(host,plan,workload,job,folder):
                     if not started or any(effective[k]!=(v if k in BOOL_FLAGS else(None if v is None else str(v)))for k,v in options['engine_overrides'].items()):
                         raise RuntimeError('Effective engine arguments differ from selected condition')
                 if 'vram-reserve-mib' in job['overrides']:
-                    loaded=host.log_bytes_since(model,offset).decode(errors='replace')
+                    loaded=load_log()
                     cache=re.search(r'expert cache auto: ([\d.]+) GiB free, (\d+) MiB reserved.*?-> (\d+) slots',loaded)
                     after=re.search(r'(\d+) MiB of VRAM free with everything loaded',loaded)
                     effective={'free_gib_before_cache':float(cache[1])if cache else None,'reserve_mib':int(cache[2])if cache else None,
@@ -358,12 +368,12 @@ def run_case(host,plan,workload,job,folder):
                     if effective['reserve_mib']!=job['overrides']['vram-reserve-mib']:
                         raise RuntimeError('Effective VRAM reserve differs from selected condition')
                 if plan.get('record_kv_facts'):
-                    facts=kv_facts(host.log_bytes_since(model,offset).decode(errors='replace'))
+                    facts=kv_facts(load_log())
                     save(folder/'kv-facts.json',facts);row['kv_facts']=facts
                     if 'kv-resident' in options['engine_overrides'] and facts['kv_resident_cells']!=int(options['engine_overrides']['kv-resident']):
                         raise RuntimeError('Effective KV residency differs from selected condition')
                 if plan.get('record_load_facts'):
-                    facts=load_facts(host.log_bytes_since(model,offset).decode(errors='replace'))
+                    facts=load_facts(load_log())
                     save(folder/'load-facts.json',facts);row['load_facts']=facts
                     if options['engine_overrides'].get('ple-io')=='direct' and (facts['ple_probe_rows_per_s'] is None or facts['ple_switched_to_mmap']):
                         raise RuntimeError('Direct PLE reads were not in effect')

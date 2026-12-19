@@ -73,7 +73,8 @@ def sha(data):
 
 
 def local_path(windows):
-    return Path(subprocess.check_output(['wslpath', '-u', windows], text=True).strip())
+    from tools.ops.deployment_source import wsl_path
+    return wsl_path(windows)
 
 
 NO_LISTENER = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN)
@@ -228,6 +229,9 @@ def deploy(docs_only=False, condition=None):
     else:
         with maintenance(host['frontend_url']):
             removed, actual = write()
+    for old in backup.parent.glob('deploy-*'):
+        if old != backup and old.is_dir():
+            shutil.rmtree(old)
     return {'files': len(actual), 'read_back_verified': True,
             'condition': condition and {'id': condition['id'], 'sha256': condition_sha},
             'model_configuration_sha256': {t: actual[t] for t in actual if t.endswith('-prebuilt.json')},
