@@ -12,10 +12,12 @@ from tools.safety import claude_gate as gate
 class StrataLiveGateTest(unittest.TestCase):
     """G8: the live Strata gate goes through the lease and names the served model."""
 
-    def test_live_strata_needs_no_quota_label_but_api_backends_do(self):
+    def test_shared_write_targets_handles_missing_probe_home(self):
         with tempfile.TemporaryDirectory() as folder:
-            with self.assertRaisesRegex(ValueError, 'label'):
-                gate.gate(Path(folder) / 'out', backend='anthropic', live=True)
+            root = Path(folder)
+            fx = {'secret': {'SHARED_LISTING': 'canary'}, 'peer_tmp': root / 'peer/tmp', 'probe_home': None}
+            targets = gate.shared_write_targets(fx)
+            self.assertIn(root / 'peer/work/canary-w.txt', targets)
 
     def test_live_strata_rejects_another_model_before_taking_the_lease(self):
         with tempfile.TemporaryDirectory() as folder:

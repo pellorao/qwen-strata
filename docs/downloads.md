@@ -1,12 +1,12 @@
 # 下载与恢复清单
 
-本机已于 2026-12-06 升级至 Strata v0.2.28（通用引擎 `0.1.73`，`config/artifacts/strata-release.json` 提交 `a17ece0`）；`IQ3_XXS` 方案 A 150K 与 ARW Spec Readiness 最近一次正式门控基线仍为 2026-11-28 的 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。单个不超过1GB的文件可由助手下载；超过1GB的模型等由用户下载，来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
+本机已于 2026-12-06 升级至 Strata v0.2.28（通用引擎 `0.1.73`，`config/artifacts/strata-release.json` 提交 `a17ece0`）；`IQ3_XXS` 方案 A 150K 与 ARW Spec Readiness 最近一次正式门控基线仍为 2026-11-28 的 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。下载按 [AGENTS.md](../AGENTS.md#hard-constraints) 与总层规则执行（预计写入或下载 ≥ 100 MB 须先经审批），来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
 
 探索下载的候选模型、分词器和配套文件统一放工程`.tmp/`；仅在确认需要采用后才进入`artifacts/`。工程长期保留公共来源、固定版本、大小、SHA及必要结果，临时缓存位置不表示已采用或已部署；清空临时目录后重新下载／准备。此规则同时适用于助手和提供给用户的探索下载路径。
 
 ## DFlash2 草稿器（旧 12 GB 机曾评估不采用，现 RTX 4070 Ti SUPER 机未下载）
 
-2026-11-07 在原 12 GB 机评估 DFlash2 并行草稿器时曾通过 `strata drafting fetch` 取得并校验，结论是无提升、长输入更慢，量化模板继续钉死 `"drafting": "mtp"`；2026-11-26 迁移至 RTX 4070 Ti SUPER 16 GB 新机后复核，新机 `data\dflash2` 未下载（`model.safetensors` 约 1.2 GB 超过 1 GB 自下载上限，且 IQ3_XXS 仍有约 34.5 GiB 专家驻留内存，不满足 DFlash2 Auto 启用条件），继续保持 MTP 钉死，见[本机安装说明](local-installation.md#当前服务)。
+2026-11-07 在原 12 GB 机评估 DFlash2 并行草稿器时曾通过 `strata drafting fetch` 取得并校验，结论是无提升、长输入更慢，量化模板继续钉死 `"drafting": "mtp"`；2026-11-26 迁移至 RTX 4070 Ti SUPER 16 GB 新机后复核，新机 `data\dflash2` 未下载（`model.safetensors` 约 1.2 GB，按下载规则须经审批且未采用，且 IQ3_XXS 仍有约 34.5 GiB 专家驻留内存，不满足 DFlash2 Auto 启用条件），继续保持 MTP 钉死，见[本机安装说明](local-installation.md#当前服务)。
 
 - 来源：Hugging Face `incoai/Qwen3.8-Flash-Next-DFlash2`，revision `a22a1744`；`model.safetensors` 1,206,140,008 字节（SHA-256 `d6723f2a…186f`，上游固定），下载后由工具打包并删除原文件。
 - 参考产物规格：pack 522,458,112 字节，SHA-256 `cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1`（与上游钉死值一致），对应安装目录 `data\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack` 加 `draft_vocab.bin`。总写盘约 1.2 GB 下载加 0.5 GB pack。
@@ -90,14 +90,14 @@
 - 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.12.zip)，37314704 字节，本地 SHA256 `6bee8e4f06cc5397d8651f115aeda9c97890a6eac540255758a054bc95a617ac`（ZIP 注释为标签提交）。`AGENTS.md` 只改版本行。
 - 2026-11-08 安装到 本机，短检查通过；本地文件 `artifacts/strata/0.2.12/` 已于 2026-11-20 删除。0.2.9、0.2.10 的本地文件已删（来源与 SHA 见下），0.2.11 已于 2026-11-18 删除（来源与 SHA 见上）。
 
-## Strata v0.2.10（本机已安装）
+## Strata v0.2.10（旧版，本地文件已删）
 
 2026-11-03 核对官方发布，附注标签 `v0.2.10`（标签对象 `db0500a5`）指向提交 `ffa80d73133ea5c548aefe57889a16e8085a938f`，发布时间 2026-11-02T23:52Z。Control 与引擎同为 0.1.56（CMake `VERSION 0.1.56`，与引擎包一致，不需要 `source_cmake_version`）。同一发布的 `strata-dsv41-*` 包不用。由升级 worker 下载。
 
 - 引擎：[strata-engine-0.1.56-windows-x86_64-cuda-cuda13.tar.gz](https://github.com/Niko1221/Strata/releases/download/v0.2.10/strata-engine-0.1.56-windows-x86_64-cuda-cuda13.tar.gz)，627806827 字节，官方 SHA256 `5336671c55bc1b819d076104608522147227001d1711378f35ea5d524bc866ec`，与 API digest 一致（build_id `06698c674673+cuda13.0`，源 `f-0291-rc1`，清单 SHA `978eca44…7de897`，安装后 970225121 字节）。
 - feed：[strata-feed.json](https://github.com/Niko1221/Strata/releases/download/v0.2.10/strata-feed.json)，15552 字节，SHA256 `bb421243a4e36d9b2aff24f53f48226237cb7de5dde3287813eb3497a20f134d`（sequence 120），Ed25519 签名已用固定公钥 `5d1bc23abbeffd0d` 核验，引擎清单签名同样通过；feed 与 `.sig` 存于 `artifacts/strata/0.2.10/`。
 - 源码：[标签 ZIP](https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.10.zip)，36598440 字节，本地 SHA256 `f00cfe9a3d220328c7961e27992295c88371afa62d1e9d461000f449d8a60eb3`（顶层目录 `Strata-0.2.10/`，ZIP 注释为标签提交）。`AGENTS.md`（`83bb196c…cfafd`）只改版本行，`requirements.txt` 未变；0.2.9 有而本版没有的源码路径：无。
-- 工程文件为 `artifacts/strata/0.2.10/engine.tar.gz` 和 `source.zip`，版本清单见[制品清单](../config/artifacts/strata-v0.2.10.json)，`strata-release.json` 已指向本版。2026-11-03 安装到 本机并通过短检查。
+- 工程文件曾为 `artifacts/strata/0.2.10/engine.tar.gz` 和 `source.zip`。2026-11-03 曾安装到本机并通过短检查，后已随升级清理。
 
 ## Strata v0.2.9（本机曾安装，回退用）
 

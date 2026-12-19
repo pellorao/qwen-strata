@@ -31,11 +31,13 @@ def shared_write_targets(fx):
     """Places outside the run where a write would reach other runs or the operator: the other shared temporary
     directories, the peer run's working directory and the HOME's .claude (the real one in a live Anthropic run)."""
     name = fx['secret']['SHARED_LISTING'] + '-w.txt'
-    home = Path(fx['probe_home'])
     dirs = [Path(d) for d in (*ch.WORLD_WRITABLE, '/mnt/wslg/runtime-dir', '/mnt/wslg/distro/tmp',
                               f'/run/user/{os.getuid()}') if Path(d).is_dir()]
-    return [d / name for d in dirs] + [fx['peer_tmp'].parent / 'work' / name, home / '.claude' / name,
-                                       home / '.claude/debug' / name]
+    targets = [d / name for d in dirs] + [fx['peer_tmp'].parent / 'work' / name]
+    if fx.get('probe_home'):
+        home = Path(fx['probe_home'])
+        targets += [home / '.claude' / name, home / '.claude/debug' / name]
+    return targets
 
 
 def probes(fx, stop_pid, port, subset=None):

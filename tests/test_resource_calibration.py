@@ -158,7 +158,7 @@ class ResourceCalibrationTests(unittest.TestCase):
             env_req = {'STRATA_ROUTE_PRIOR': '1.5', 'STRATA_ADAPT_LAG': None}
             ok_status = {
                 'status': 'running', 'model_pid': 123,
-                'native_health': {'max_context': 156584, 'startup_instructions': startup_meta,
+                'native_health': {'max_context': 206584, 'startup_instructions': startup_meta,
                                   'engine_environment': {'STRATA_ROUTE_PRIOR': '1.5', 'STRATA_ADAPT_LAG': None}},
             }
             job = {'label': 'r1', 'condition': 'res', 'repetition': 1,
@@ -177,7 +177,7 @@ class ResourceCalibrationTests(unittest.TestCase):
 
             missing_env_status = {
                 'status': 'running', 'model_pid': 123,
-                'native_health': {'max_context': 156584, 'startup_instructions': startup_meta,
+                'native_health': {'max_context': 206584, 'startup_instructions': startup_meta,
                                   'engine_environment': {'STRATA_ROUTE_PRIOR': '1.5'}},
             }
             row_missing = run_case(FakeHost(root, missing_env_status), plan, workload, job, root / 'missing_env')
@@ -246,7 +246,7 @@ class ResourceCalibrationTests(unittest.TestCase):
         status = {
             'status': 'running', 'model_pid': 123,
             'native_health': {
-                'max_context': 156584,
+                'max_context': 206584,
                 'startup_instructions': {'path': 'config/prompts/startup-instructions.txt',
                                          'enabled': True, 'sha256': startup_sha},
             },
@@ -538,7 +538,8 @@ class Qwen4CalibrationSupportTests(unittest.TestCase):
     def test_disk_reads_script_tracks_shape_engine_and_compiles(self):
         from tools.tuning import resource_calibration
         compile(resource_calibration.DISK_READS, 'DISK_READS', 'exec')
-        self.assertIn('strata-q4-lite.exe', resource_calibration.DISK_READS)
+        self.assertIn('engine/strata.exe', resource_calibration.DISK_READS)
+        self.assertNotIn('q4_lite', resource_calibration.DISK_READS)
 
     def test_run_accepts_none_profile_sha_for_qwen4(self):
         from unittest.mock import patch

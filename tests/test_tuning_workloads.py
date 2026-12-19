@@ -280,22 +280,14 @@ class CodexWorkloadTest(unittest.TestCase):
             with open(Path(tmp) / 'log', 'w') as out:
                 self.assertEqual(codex_workload.run_limited(['sh', '-c', 'read x; exit $x'], '3\n', out, tmp, None, 5), 3)
 
-    def test_codex_turn_is_registered_and_start_rate_is_capped(self):
-        for k in ('USAGE_GUARD_RUNS', 'USAGE_GUARD_DIR'):
-            self.addCleanup(os.environ.pop, k, None)
-        with tempfile.TemporaryDirectory() as tmp:
-            os.environ['USAGE_GUARD_RUNS'], os.environ['USAGE_GUARD_DIR'] = tmp + '/runs', tmp + '/ug'
-            lib = codex_workload.guard_runs.LIB
-            codex_home = str(Path(tmp) / 'codex-home')
-            script = f"import sys,json;sys.path.insert(0,{lib!r});import usage_guard;print(json.dumps([[r['harness'],r['label'],r.get('home')] for r in usage_guard.live_runs()]))"
-            with open(Path(tmp) / 'log', 'w') as out:
-                env = dict(os.environ, CODEX_HOME=codex_home)
-                self.assertEqual(codex_workload.run_limited([sys.executable, '-c', script], '', out, tmp, env, 20), 0)
-            self.assertEqual((Path(tmp) / 'log').read_text().strip(), json.dumps([['codex-local', 'qwen-strata:codex_workload', codex_home]]))
-            self.addCleanup(setattr, codex_workload, 'START_CAP', codex_workload.START_CAP)
-            codex_workload.START_CAP = (1, 3600)   # one start was counted above
-            with open(Path(tmp) / 'log', 'w') as out, self.assertRaises(codex_workload.guard_runs.Stopped):
-                codex_workload.run_limited(['true'], '', out, tmp, None, 5)
+    def test_verify_pinned_codex_rejects_mismatched_plan_sha(self):
+        with mock.patch('tools.strata.native_cli_binding.pinned_codex',
+                        return_value={'sha256': 'actual', 'version': '0.164.0'}):
+            with self.assertRaisesRegex(ValueError, 'Native Codex binary differs'):
+                codex_workload.verify_pinned_codex({'fixed_conditions': {'native_cli_sha256': 'expected'}})
+            self.assertEqual(
+                codex_workload.verify_pinned_codex({'fixed_conditions': {'native_cli_sha256': 'actual'}})['sha256'],
+                'actual')
 
     def test_wait_engine_idle_polls_native_status(self):
         import http.server

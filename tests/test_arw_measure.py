@@ -22,15 +22,14 @@ class NoWatch:
     def start(self): pass
 
 
-def cell(tmp, outcomes, count=2, first=1, work='w', guard=None):
+def cell(tmp, outcomes, count=2, first=1, work='w'):
     queue = list(outcomes)
     def instance(work, scenario, name, session=None, effort=None, started=None):
         path = Path(tmp) / name
         path.mkdir()
         (path / 'score.json').write_text('{}')
         return queue.pop(0), path, 5.0
-    guard = mock.MagicMock() if guard is None else guard
-    with mock.patch.object(measure, 'guard_runs', guard), \
+    with mock.patch.object(measure, 'stop_resident_model'), \
             mock.patch.object(measure.arw_run, 'expected_startup_sha', return_value='x'), \
             mock.patch.object(measure, 'StartupWatch', NoWatch), mock.patch('builtins.print'):
         return measure.run_cell(work, 'spec-readiness', Path(tmp) / 'out', count, first=first, instance=instance)
@@ -71,17 +70,9 @@ class CellTests(unittest.TestCase):
                 cell(tmp, [result(True)], count=2)  # the second instance has no outcome left: the fake runner fails
             self.assertEqual(len(json.loads((Path(tmp) / 'out/records.json').read_text())), 1)
 
-    def test_cell_registers_isolated_codex_home(self):
+    def test_cell_stops_resident_model_and_forwards_explicit_model_to_instance(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / 'work'
-            guard = mock.MagicMock()
-            cell(tmp, [result(True)], count=1, work=work, guard=guard)
-            self.assertEqual(guard.registered.call_args.kwargs['home'], str(measure.arw_run.paths(work)['codex_home']))
-
-    def test_cell_forwards_explicit_model_to_guard_and_instance(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp) / 'work'
-            guard = mock.MagicMock()
             seen = []
 
             def instance(w, scenario, name, session=None, effort=None, started=None, model=None):
@@ -91,15 +82,13 @@ class CellTests(unittest.TestCase):
                 (path / 'score.json').write_text('{}')
                 return result(True), path, 5.0
 
-            with mock.patch.object(measure, 'guard_runs', guard), \
-                    mock.patch.object(measure.arw_run, 'served_model', return_value='IQ3_XXS') as served, \
+            with mock.patch.object(measure, 'stop_resident_model') as stop_mock, \
                     mock.patch.object(measure.arw_run, 'expected_startup_sha', return_value='x'), \
                     mock.patch.object(measure, 'StartupWatch', NoWatch), mock.patch('builtins.print'):
                 measure.run_cell(work, 'spec-readiness', Path(tmp) / 'out', 1, instance=instance,
-                                 model='QWEN4_UD_IQ4_XS')
-            served.assert_not_called()
-            self.assertEqual(guard.registered.call_args.kwargs['model'], 'qwen4-35b-a3b-ud-iq4_xs')
-            self.assertEqual(seen, ['QWEN4_UD_IQ4_XS'])
+                                 model='IQ3_XXS')
+            stop_mock.assert_called_once_with(Path(tmp) / 'out/cold-start')
+            self.assertEqual(seen, ['IQ3_XXS'])
 
 
 def wait_binding(watch):
@@ -114,6 +103,15 @@ def wait_binding(watch):
 class WatchTests(unittest.TestCase):
     def reading(self, sha):
         return {'model': 'm', 'startup_instructions': {'sha256': sha}}
+
+    def test_watch_records_error_and_aborts_on_non_oserror(self):
+        abort = mock.Mock()
+        watch = measure.StartupWatch('want', read=lambda: (_ for _ in ()).throw(ValueError('bad json')), abort=abort)
+        with mock.patch.object(measure, 'POLL', 0):
+            watch.start()
+            watch.join(1)
+        self.assertIsInstance(watch.error, ValueError)
+        abort.assert_called_once()
 
     def test_mismatch_aborts_the_instance_at_the_first_loaded_reading(self):
         abort = mock.Mock()
