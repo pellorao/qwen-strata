@@ -33,6 +33,14 @@ class UsageCountsTest(unittest.TestCase):
             'output_tokens': 7}),
             {'uncached_input': 40, 'cached_input': 60, 'output': 7})
 
+    def test_null_or_non_dict_details_return_missing_telemetry(self):
+        for details in (None, [], 'bad'):
+            counts = usage_counts({'prompt_tokens': 100, 'prompt_tokens_details': details, 'completion_tokens': 7})
+            self.assertIsNone(counts['uncached_input'])
+            self.assertIsNone(counts['cached_input'])
+            self.assertEqual(counts['output'], 7)
+            self.assertIn('Missing or invalid', counts['reason'])
+
 
 class OrphanLeaseTest(unittest.TestCase):
     KEY = 'secret-key-value'

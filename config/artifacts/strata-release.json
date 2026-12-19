@@ -16,15 +16,5 @@
     "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.28/strata-engine-0.1.73-windows-x86_64-cuda-cuda13.tar.gz",
     "manifest_sha256": "1ad0f33dbd81979715213d12f189ea67ec01c59887d0d1e73fa2a1c8f50d7f0e",
     "build_id": "5fc48465d8f7+cuda13.0"
-  },
-  "shape_engine": {
-    "shape": "q4_lite",
-    "version": "0.1.74",
-    "project_file": "artifacts/strata/0.2.28/strata-q4-lite-0.1.74-windows-x86_64-cuda-cuda13.tar.gz",
-    "bytes": 590268886,
-    "sha256": "11ed1b77d2142d684bb708d76c8168f39290473fb99845c8091d799025c708dd",
-    "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.28/strata-q4-lite-0.1.74-windows-x86_64-cuda-cuda13.tar.gz",
-    "manifest_sha256": "1ab1d4cbf27461095b14be2b67c2f92e7f17ca3905c09524f70d04bba4fc19b4",
-    "build_id": "4b13772d7b0a+cuda13.0"
   }
 }

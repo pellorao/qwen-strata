@@ -48,6 +48,15 @@ class BraveTests(unittest.TestCase):
         self.assertEqual(result['action']['sources'][0], {'type': 'url', 'url': 'https://example.com/a'})
         self.assertEqual(self.transport.calls[0][1]['X-Subscription-Token'], 'secret')
 
+    def test_search_handles_null_description_title_and_snippets(self):
+        payload = json.dumps({'web': {'results': [
+            {'url': 'https://example.com/n', 'title': None, 'description': None, 'extra_snippets': [None, 'kept']},
+        ]}}).encode()
+        search = BraveSearch(lambda: 'secret', lambda u, h, c: (u, 'application/json', payload))
+        result = search.execute({'action': 'search', 'query': 'q'})
+        self.assertEqual(result['results'][0]['title'], '')
+        self.assertEqual(result['results'][0]['text'], 'kept')
+
     def test_domains_restrict_query_and_results(self):
         result = self.search.execute({'action': 'search', 'query': 'q'}, domains=['example.com'])
         self.assertIn('site%3Aexample.com', self.transport.calls[0][0])

@@ -7,7 +7,7 @@ from pathlib import Path, PureWindowsPath
 import subprocess
 
 from tools.ops.controller_client import Controller
-from src.model_process import ENGINE_EXE_PARTS, QWEN4_MODELS, model_slug
+from src.model_process import ENGINE_EXE_PARTS, model_slug
 from tools.ops.deployment_source import load_host, model_configuration, source_bytes
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,8 +97,6 @@ class MeasurementHost:
     def profile_sha256(self, model):
         arguments = self.configuration(model)['args']
         if '--expert-profile' not in arguments:
-            if model in QWEN4_MODELS:
-                return None
             raise ValueError(f'--expert-profile missing for {model}')
         profile = local_path(arguments[arguments.index('--expert-profile') + 1])
         return hashlib.sha256(profile.read_bytes()).hexdigest()

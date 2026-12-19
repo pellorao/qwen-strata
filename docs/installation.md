@@ -16,7 +16,7 @@
 
 `config/installation.json`保存公开硬件／部署来源，私有配置（`project.private.toml`）提供安装路径和前端地址；`tools/ops/deployment_source.py`从工程模板生成目标副本，安装文件只用于回读核验。修改工程源后部署前须等待空闲、领取维护key、确认模型停止并关闭前端，回读校验。持有状态、日志、运行临时配置及私有凭据不作为公共同步内容。
 
-私有配置统一放工程根目录 `project.private.toml`（Git 忽略，权限 0600，不部署、不写入报告），包括 `[installation]` 表的 `installation_path`、`frontend_url` 和 Brave key 等凭据，只由程序解析，不读入会话。安装目录需要的敏感配置将放在安装根目录 `installation.private.toml`，由部署程序从工程私有配置写入；当前前端不需要任何安装凭据，该文件在接入托管搜索时才创建。配置按 UTF-8 读写。
+私有配置统一放工程根目录 `project.private.toml`（Git 忽略，权限 0600，不部署、不写入报告），包括 `[installation]` 表的 `installation_path`、`frontend_url` 和 Brave key 等凭据，只由程序解析，不读入会话。安装目录需要的敏感配置放在安装根目录 `installation.private.toml`，由部署程序从工程私有配置写入（如托管网页搜索所需的 Brave key）。配置按 UTF-8 读写。
 
 旧的 `ssh-windows` 连接方式（SSH、`listen_port`／`access_port` 端口映射）已废弃；前端常驻 Windows，监听 `config/installation.json` 中的地址和端口。部署和测量工具只处理本机安装（经 `wslpath` 访问）。
 
@@ -45,17 +45,17 @@ GGUF 第二分片可在整文件 SHA 一致后按各量化预期名称硬链接�
 
 `tools/ops/upgrade_release.py` 从 WSL 更新已安装的固定源包和官方 NVIDIA 引擎。它校验发布元数据、完整 SHA、源码 ZIP 注释绑定的提交、引擎包（0.2.x 起为 tar.gz）逐文件对照 `engine-component.json`（清单 SHA 取自发布 feed）、版本（发布版本与引擎版本分开核对）和 GPU 架构，用固定在工具里的上游 Ed25519 公钥（key_id `5d1bc23abbeffd0d`，源码自带的 `strata_control/update_keys.json` 必须与之相同）核验 `strata-feed.json` 签名和引擎清单签名，元数据里的引擎包条目必须与签名 feed 中的条目完全相同；feed 以完整 URL 指向早先发布的引擎（v0.2.15 起）时，按文件名在元数据的发布资产里匹配（元数据须含该资产）；拒绝链接、设备文件、越界路径、Windows 保留名和以点或空格结尾的名字，路径比较不分大小写；审查 instructions/requirements 是否变化；内容未变的文件不重写，引擎目录中不属于新包的文件备份后删除。工具自己经前端领取租约（被持有则中止），确认模型停止后关闭前端，替换完成再由计划任务重新启动前端；替换期间没有调用方能启动模型。备份后原子替换并回读，删除旧文件后再复核全部写入文件，失败恢复；回滚逐文件继续、最后汇总失败；`--rollback`可使用对应备份回退。v0.1.38的备份路径与实际回归见[升级报告](../reports/v0.1.38/upgrade.md)。
 
-每次升级先核查GitHub官方发布说明、文件／配置及基础提示，再进行一次短调用链检查、default/no-save确认和当前配置／验证范围记录；目标总耗时15—30分钟。较完整回归按周集中，只验证当时使用版本；参数比较按相关变化、性能退化或资源告警触发，不每次或每周全量扫描。权限、guardian、harness或工具协议重要变化提前专项验证，排程与具体待办见所在机器的状态页。普通使用可先于完整回归，明确标记仅通过短检查；正式能力测量所需安全门继续单独核对。训练及完整profile对照保留为可选专项。实际启动／请求参数以本机 `config/installation.json` 的唯一模型档位和 `installation_defaults` 为准；历史v0.1.38参数选择及局限见[升级总结](../reports/v0.1.38/upgrade-cycle-20261003/summary.md)。
+每次升级先核查GitHub官方发布说明、文件／配置及基础提示，再进行一次短调用链检查、default/no-save确认和当前配置／验证范围记录；目标总耗时15—30分钟。较完整回归按周集中，只验证当时使用版本；参数比较按相关变化、性能退化或资源告警触发，不每次或每周全量扫描。权限、guardian、harness或工具协议重要变化提前专项验证。普通使用可先于完整回归，明确标记仅通过短检查；正式能力测量所需安全门继续单独核对。训练及完整profile对照保留为可选专项。实际启动／请求参数以本机 `config/installation.json` 的唯一模型档位和 `installation_defaults` 为准；历史v0.1.38参数选择及局限见[升级总结](../reports/v0.1.38/upgrade-cycle-20261003/summary.md)。
 
 `config/prompts/startup-instructions.txt`保存服务统一追加的启动提示词全文，由`src/native_service.py`在每次模型进程启动时读取并固定。它覆盖Chat、Responses及Messages请求，调用方指令、权限与输出格式继续保留。更新通过同一部署流程进行；已启动实例不热更新，下一次模型启动使用新文件。状态返回该进程加载的提示词SHA，维护工程保留同名源文件。
 
-托管网页搜索（Brave）随旧协议桥一起移除；是否在前端补回留待新版 Codex 路径重新评估时决定。Brave key 继续只保存在工程私有配置中。
+托管网页搜索（Brave）由前端与 MCP 搜索路径（`src/hosted_search.py`、`src/brave_search.py`）提供，Brave key 只保存在工程私有配置 `project.private.toml` 中，并在部署时写入安装目录 `installation.private.toml`。
 
 服务文件和调用手册由`tools/ops/deploy.py`部署，流程见[前端运行与维护](frontend.md#部署)。服务部署不替换模型权重、MTP或私有依赖；模型配置由工程模板及安装配置生成并同步，不以安装配置作为模板。重新setup或恢复后核对生成配置和安装副本，不能假定setup保留调参。
 
 恢复链接和 18 个离线 wheel 的清单见[下载与恢复](downloads.md)。`tools/ops/install_offline.py` 是 Windows 离线安装辅助：安装目录由所用 venv 推出，引擎用 `upgrade_release` 已装好的 `runtime/Strata/engine`（版本须等于 `installed-release.json` 的 `engine_version`）；执行前核对下载清单。旧v0.1.37一次性离线升级入口已退出长期工具，当前维护使用`tools/ops/upgrade_release.py`。含 Windows 进程 API 的安装/测量工具须使用 Windows 私有 Python，不能直接由 Linux Python 导入。
 
-单个下载文件不超过 200MB 时助手可下载；超过则提供链接、大小、保存路径及校验信息，由用户下载。不拆分文件绕过限制，不清理用户 Downloads。本次v0.1.40升级的引擎包已由助手下载并校验安装，见[下载清单](downloads.md#strata-v0140下载记录)。
+单个下载文件不超过 200MB 时助手可下载；超过则提供链接、大小、保存路径及校验信息，由用户下载。不拆分文件绕过限制，不清理用户 Downloads。当前本机安装版本与记录见[本机安装说明](local-installation.md)及[下载清单](downloads.md)。
 
 ## 维护注意事项
 

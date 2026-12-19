@@ -17,24 +17,10 @@ LOAD_TIMEOUT = 600
 
 # Engine flags a caller may override. Values are only type-checked: which values
 # are measured is decided by the approved run proposal, not by this list.
-ENGINE_EXE_PARTS = (
-    'engine/strata.exe',
-    'shape_engines/q4_lite/strata-q4-lite.exe',
-    'shape_engines/q4_lite/strata.exe',
-)
+ENGINE_EXE_PARTS = ('engine/strata.exe',)
 LEGACY_MODELS = ('Q2_0', 'IQ2_XS', 'IQ3_XXS')
-QWEN4_STRATA_MODELS = ('QWEN4_ULTRA', 'QWEN4_BALANCED', 'QWEN4_COMPACT')
-QWEN4_GGUF_MODELS = ('QWEN4_UD_IQ4_XS', 'QWEN4_UD_Q4_K_XL', 'QWEN4_UD_IQ3_XXS')
-QWEN4_MODELS = QWEN4_STRATA_MODELS + QWEN4_GGUF_MODELS
-MODELS = LEGACY_MODELS + QWEN4_MODELS
-MODEL_SLUGS = {model: 'qwen3.8-flash-next-' + model.lower() for model in LEGACY_MODELS} | {
-    'QWEN4_ULTRA': 'qwen4-35b-a3b-ultra',
-    'QWEN4_BALANCED': 'qwen4-35b-a3b-balanced',
-    'QWEN4_COMPACT': 'qwen4-35b-a3b-compact',
-    'QWEN4_UD_IQ4_XS': 'qwen4-35b-a3b-ud-iq4_xs',
-    'QWEN4_UD_Q4_K_XL': 'qwen4-35b-a3b-ud-q4_k_xl',
-    'QWEN4_UD_IQ3_XXS': 'qwen4-35b-a3b-ud-iq3_xxs',
-}
+MODELS = LEGACY_MODELS
+MODEL_SLUGS = {model: 'qwen3.8-flash-next-' + model.lower() for model in MODELS}
 SLUG_MODELS = {slug: model for model, slug in MODEL_SLUGS.items()}
 
 
@@ -46,23 +32,19 @@ def slug_model(slug):
     return SLUG_MODELS.get(slug)
 
 
-def context_flag(args):
-    return '--max-ctx' if '--max-ctx' in args else '--max-context'
-
-
 def engine_exe_paths(strata_root=None):
     base = RUNTIME if strata_root is None else Path(strata_root)
     return [os.path.normcase(str(base / part)) for part in ENGINE_EXE_PARTS]
 
 
 VALUE_FLAGS = {
-    'max-context', 'max-ctx', 'prefill', 'kv', 'kv-resident', 'pool-workers', 'pool-affinity', 'pcie-frac',
+    'max-context', 'prefill', 'kv', 'kv-resident', 'pool-workers', 'pool-affinity', 'pcie-frac',
     'pcie-mode', 'spec', 'spec-min-p', 'expert-cache', 'vram-reserve-mib', 'vram-reserve', 'adapt-every',
     'adapt-swaps', 'adapt-decay', 'mtp-window', 'mtp', 'mtp-mode', 'draft-vocab', 'ple-io', 'ple-inflight',
     'ple-row-cache', 'ple-gguf', 'short-read', 'suffix-draft', 'mtp-max-t', 'prompt-cache', 'prompt-cache-every',
     'prompt-cache-root', 'conversation-cache-mib', 'conversation-cache-slots', 'conversation-cache-min-free-mib',
     'ram-keep-gib', 'adapt-async', 'adapt-min-gain', 'pool-cores', 'aux-cpus', 'host-core',
-    'mtp-draft-vocab', 'memory-limit-mib', 'loop-adapter', 'loop-passes', 'loop-coda', 'vision', 'parallel',
+    'mtp-draft-vocab', 'memory-limit-mib', 'vision', 'parallel',
     'native', 'native-dense-gguf', 'pack', 'expert-profile', 'resident-budget-gib', 'ram-experts-gb'}
 BOOL_FLAGS = {
     'expert-cache-per-layer', 'expert-cache-cpu-order', 'no-capture', 'no-host-worker',
@@ -142,8 +124,7 @@ def configuration(options, model_port):
     if 'context_window' in options:
         if options['context_window'] not in [t['context_window'] for t in tiers] or type(options['context_window']) is not int:
             raise ValueError('context_window must be one of the published context tiers for this model.')
-        flag = context_flag(args)
-        args[args.index(flag) + 1] = str(options['context_window'])
+        args[args.index('--max-context') + 1] = str(options['context_window'])
     for field in ('profile_file', 'profile_save_file'):
         if field not in options:
             continue
@@ -239,8 +220,7 @@ class ModelProcess:
         model, config, env, reasoning = configuration(options, self.port)
         if not self.stopped():
             raise RuntimeError('Stop the current model before starting another.')
-        flag = context_flag(config['args'])
-        expected_context = int(config['args'][config['args'].index(flag) + 1])
+        expected_context = int(config['args'][config['args'].index('--max-context') + 1])
         parent = ROOT / '.tmp/model'
         parent.mkdir(parents=True, exist_ok=True)
         config_path = Path(tempfile.mkdtemp(prefix='model-', dir=parent)) / 'active-config.json'

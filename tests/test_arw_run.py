@@ -74,13 +74,13 @@ class RunTests(unittest.TestCase):
             codex_home = arw_run.paths(work)['codex_home']
             codex_home.mkdir(parents=True)
             (codex_home / 'models_cache.json').write_text(
-                json.dumps({'models': [{'slug': 'qwen4-35b-a3b-ud-iq4_xs'}]}), encoding='utf-8')
+                json.dumps({'models': [{'slug': 'qwen3.8-flash-next-iq2_xs'}]}), encoding='utf-8')
             with mock.patch.object(arw_run, 'served_model', return_value='IQ3_XXS') as served:
-                self.assertEqual(arw_run.model_id('QWEN4_UD_IQ4_XS'), 'qwen4-35b-a3b-ud-iq4_xs')
-                self.assertEqual(arw_run.settings(model='QWEN4_UD_IQ4_XS', effort='high')['model'],
-                                 'qwen4-35b-a3b-ud-iq4_xs')
-                self.assertEqual(arw_run.model_id(work=work), 'qwen4-35b-a3b-ud-iq4_xs')
-                self.assertEqual(arw_run.settings(work=work)['model'], 'qwen4-35b-a3b-ud-iq4_xs')
+                self.assertEqual(arw_run.model_id('IQ2_XS'), 'qwen3.8-flash-next-iq2_xs')
+                self.assertEqual(arw_run.settings(model='IQ2_XS', effort='high')['model'],
+                                 'qwen3.8-flash-next-iq2_xs')
+                self.assertEqual(arw_run.model_id(work=work), 'qwen3.8-flash-next-iq2_xs')
+                self.assertEqual(arw_run.settings(work=work)['model'], 'qwen3.8-flash-next-iq2_xs')
                 served.assert_not_called()
 
     def test_run_instance_uses_explicit_model_and_work_catalog_in_settings(self):
@@ -93,16 +93,16 @@ class RunTests(unittest.TestCase):
             codex_home = arw_run.paths(work)['codex_home']
             codex_home.mkdir(parents=True)
             (codex_home / 'models_cache.json').write_text(
-                json.dumps({'models': [{'slug': 'qwen4-35b-a3b-ud-iq4_xs'}]}), encoding='utf-8')
+                json.dumps({'models': [{'slug': 'qwen3.8-flash-next-iq2_xs'}]}), encoding='utf-8')
             with mock.patch.object(arw_run.arw_pin, 'ensure', return_value=Path(tmp)), \
                     mock.patch.object(arw_run, 'served_model', return_value='IQ3_XXS') as served, \
                     mock.patch.object(arw_run, 'run_command',
                                       side_effect=lambda c, s, i, st: seen.append(st['model']) or ['x']), \
                     mock.patch.object(arw_run, 'environment', return_value={}):
                 arw_run.run_instance(work, 's', 'a1', popen=lambda *a, **k: process)
-                arw_run.run_instance(work, 's', 'a2', popen=lambda *a, **k: process, model='QWEN4_UD_Q4_K_XL')
+                arw_run.run_instance(work, 's', 'a2', popen=lambda *a, **k: process, model='Q2_0')
             served.assert_not_called()
-        self.assertEqual(seen, ['qwen4-35b-a3b-ud-iq4_xs', 'qwen4-35b-a3b-ud-q4_k_xl'])
+        self.assertEqual(seen, ['qwen3.8-flash-next-iq2_xs', 'qwen3.8-flash-next-q2_0'])
 
 
 if __name__ == '__main__':unittest.main()

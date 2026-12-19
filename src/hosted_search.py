@@ -235,6 +235,8 @@ def run(body, results, search, upstream, write, check):
                 arguments = json.loads(call.get('arguments') or '{}')
             except ValueError:
                 arguments = None
+            if not isinstance(arguments, dict):
+                arguments = None
             if searches >= MAX_SEARCHES:
                 result, action = {'error': f'Search limit of {MAX_SEARCHES} per request reached; answer with what you have.'}, {}
             else:

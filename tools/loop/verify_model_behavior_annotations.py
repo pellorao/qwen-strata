@@ -63,12 +63,21 @@ def validate(directory: Path) -> dict:
     for key, label in labels.items():
         if set(label.get('loop_case_ids', [])) - set(group_ids):
             issues.append(f'unknown-loop-label:{key}')
+    facts_by_trace = {}
+    for f in facts:
+        if f.get('kind') in ('reasoning', 'assistant', 'tool'):
+            facts_by_trace.setdefault(f['trace_id'], []).append(f)
+    labels_by_trace = {}
+    for key, label in labels.items():
+        labels_by_trace.setdefault(key[0], []).append((key[1], label))
     for group in groups:
         trace = group['trace_id']
         if group['source_native_sha256'] != sources[trace]['native_sha256']:
             issues.append(f'loop-native-digest:{group["case_id"]}')
+        trace_facts = facts_by_trace.get(trace, ())
+        trace_labels = labels_by_trace.get(trace, ())
         for mark in group['evidence_marks']:
-            matching = [f for f in facts if f['trace_id']==trace and mark['event'] in f['source_events'] and f['kind'] in ('reasoning','assistant','tool')]
+            matching = [f for f in trace_facts if mark['event'] in f['source_events']]
             valid = False
             for fact in matching:
                 values = [fact.get('text'), fact.get('output')]
@@ -83,7 +92,7 @@ def validate(directory: Path) -> dict:
                             valid = True
             if not valid:
                 issues.append(f'loop-span:{group["case_id"]}:{mark["event"]}:{mark["start"]}')
-            linked = [label for key,label in labels.items() if key[0]==trace and mark['event'] in key[1] and group['case_id'] in label.get('loop_case_ids',[])]
+            linked = [label for events, label in trace_labels if mark['event'] in events and group['case_id'] in label.get('loop_case_ids', [])]
             if not linked:
                 issues.append(f'unlinked-loop:{group["case_id"]}:{mark["event"]}')
         count = group['iterations_including_first']

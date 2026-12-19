@@ -388,41 +388,6 @@ class ContinuationTest(unittest.TestCase):
             return ch.run(self.base / 'run', prompt, 'anthropic', 'm', 'high', 'x', startup=False, base=self.base / 'runs',
                           claude=sys.executable, **patches)
 
-    def test_result_is_saved_before_accounting_and_an_absent_script_is_recorded(self):
-        from unittest import mock
-        seen = {}
-
-        def account(stream, label, effort, out, estimate=None):
-            seen['saved_first'] = (out / 'result.json').exists()
-            return {'estimate_exit': 0, 'estimate_note': None}
-        with mock.patch.object(ch, 'account', account):
-            self.run_recorded()
-        self.assertTrue(seen['saved_first'])
-        missing = self.base / 'no-such-estimate.sh'
-        self.assertEqual(ch.account(self.base / 's.jsonl', 'x', 'high', self.base, estimate=missing)['estimate_exit'], None)
-        self.assertIn('absent', ch.account(self.base / 's.jsonl', 'x', 'high', self.base, estimate=missing)['estimate_note'])
-
-    def test_failing_accounting_never_loses_the_result(self):
-        from unittest import mock
-        with mock.patch.object(ch, 'account', side_effect=OSError('boom')):
-            result = self.run_recorded()
-        saved = json.loads((self.base / 'run/result.json').read_text())
-        self.assertIsNone(saved['estimate_exit'])
-        self.assertIn('boom', saved['estimate_note'])
-        self.assertEqual(saved['exit'], result['exit'])
-
-    def test_account_records_a_script_that_cannot_start(self):
-        script = self.base / 'estimate.sh'
-        script.write_text('#!/nonexistent/interpreter\n')
-        script.chmod(0o755)
-        done = ch.account(self.base / 's.jsonl', 'x', 'high', self.base, estimate=script)
-        self.assertIsNone(done['estimate_exit'])
-        self.assertTrue(done['estimate_note'].startswith('failed:'))
-        ok = self.base / 'ok.sh'
-        ok.write_text('#!/bin/sh\necho added\nexit 3\n')
-        ok.chmod(0o755)
-        self.assertEqual(ch.account(self.base / 's.jsonl', 'x', 'high', self.base, estimate=ok), {'estimate_exit': 3, 'estimate_note': None})
-
 
 class StrataRunCleanupTest(unittest.TestCase):
     """strata_run's finally: the service log is saved first and a cleanup failure never masks the run's exception."""

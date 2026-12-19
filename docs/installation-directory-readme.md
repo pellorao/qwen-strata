@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-This installation provides a Windows-native inference service for Qwen3.8-Flash-Next. A resident frontend listening on a fixed LAN address serves all requests and manages exclusive leases, model startup and shutdown, and inference forwarding. To use the service, a caller first acquires a key from the frontend, starts the model by selecting a context tier, runs inference through the OpenAI Chat, OpenAI Responses, or Anthropic Messages API, and finally releases the lease.
+This installation provides a Windows-native inference service for Qwen3.8-Flash-Next. A resident frontend listening on the WSL virtual network adapter serves all requests and manages exclusive leases, model startup and shutdown, and inference forwarding. To use the service, a caller first acquires a key from the frontend, starts the model by selecting a context tier, runs inference through the OpenAI Chat, OpenAI Responses, or Anthropic Messages API, and finally releases the lease.
 
 The caller manages Codex, Claude Code, or any other harness on its own, including providers, permissions, tools, sessions, and compaction policies.
 
@@ -46,7 +46,7 @@ python3 "$qwen_install/bin/qwen-agent" claude                      # Claude Code
 
 ### Call Directly from Python
 
-If you are integrating the service into your own code, follow the example below to run the steps above in order. This snippet uses only the standard library and runs from the LAN or WSL.
+If you are integrating the service into your own code, follow the example below to run the steps above in order. This snippet uses only the standard library and runs from WSL or the local host.
 
 ```python
 import json, os, urllib.request

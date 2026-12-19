@@ -24,12 +24,10 @@ class CatalogWindowTests(unittest.TestCase):
     def test_default_window_is_the_first_tier(self):
         tiers = {m: tier(156584, 100000) for m in MODELS}
         tiers['IQ3_XXS'] = tier(206584, 150000) + tier(156584, 100000)
-        tiers['QWEN4_ULTRA'] = tier(206584, 150000) + tier(156584, 100000)
         with tempfile.TemporaryDirectory() as folder:
             path = installation(folder, tiers)
             expected = {m: 156584 for m in MODELS}
             expected['IQ3_XXS'] = 206584
-            expected['QWEN4_ULTRA'] = 206584
             self.assertEqual(model_catalog.default_windows(path), expected)
         with tempfile.TemporaryDirectory() as folder:
             path = installation(folder, {'Q2_0': tier(156584, 100000)})

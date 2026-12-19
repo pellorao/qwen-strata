@@ -345,13 +345,18 @@ def category(q):
     return 'K-marked' if q['type'] == 'K' and q['marked'] else 'K-unmarked' if q['type'] == 'K' else q['type']
 
 
+def _fact_patterns(q):
+    ident = re.compile(r'(?<![\w-])' + re.escape(q['record']) + r'(?![\w-])')
+    value = f'= {q["answer"]}' if q['type'] == 'K' else f'{q["field"]}={q["answer"]}'
+    tail = re.compile(re.escape(value) + r'(?![\w-])')
+    return ident, tail
+
+
 def fact_in_text(q, texts):
     """Is the line carrying question `q`'s current value present in any of `texts` (raw context of a request)?
     Records: `ID | ... field=value` or `UPDATE ID field=value`; key facts: `Kxx | name = value` or
     `UPDATE Kxx = value`.  Identifiers and values are unique, so a whole-word match of both on one line is the fact."""
-    ident = re.compile(r'(?<![\w-])' + re.escape(q['record']) + r'(?![\w-])')
-    value = f'= {q["answer"]}' if q['type'] == 'K' else f'{q["field"]}={q["answer"]}'
-    tail = re.compile(re.escape(value) + r'(?![\w-])')
+    ident, tail = _fact_patterns(q)
     return any(ident.search(line) and tail.search(line) for t in texts for line in t.splitlines())
 
 
@@ -359,8 +364,16 @@ def finder(workload):
     """in_text callback for the session analyses: the ids of a checkpoint's questions whose fact is in the texts."""
     by_label = {}
     for q in workload['questions']:
-        by_label.setdefault(f'questions {q["checkpoint"]}', []).append(q)
-    return lambda label, texts: [q['id'] for q in by_label.get(label, []) if fact_in_text(q, texts)]
+        by_label.setdefault(f'questions {q["checkpoint"]}', []).append((q['id'], *_fact_patterns(q)))
+
+    def in_text(label, texts):
+        entries = by_label.get(label)
+        if not entries:
+            return []
+        lines = [line for t in texts for line in t.splitlines()]
+        return [qid for qid, ident, tail in entries if any(ident.search(line) and tail.search(line) for line in lines)]
+
+    return in_text
 
 
 def score(workload, replies, timeline=None, weights=None):
@@ -420,9 +433,9 @@ def score(workload, replies, timeline=None, weights=None):
     return result
 
 
-def state_through(workload, label):
-    """(key values, record fields) as replayed through the sequence turn `label` (inclusive)."""
-    state, keys = {}, {}
+def state_snapshots(workload):
+    """Precompute (keys, state) snapshots after every sequence turn label."""
+    state, keys, snapshots = {}, {}, {}
     for s in workload['sequence']:
         if s['kind'] != 'questions':
             for line in s['text'].splitlines():
@@ -439,9 +452,16 @@ def state_through(workload, label):
                     _, ident, pair = line.split(' ', 2)
                     field, value = pair.split('=', 1)
                     state[ident][field] = value
-        if s['label'] == label:
-            break
-    return keys, state
+        snapshots[s['label']] = (dict(keys), {k: dict(v) for k, v in state.items()})
+    return snapshots
+
+
+def state_through(workload, label):
+    """(key values, record fields) as replayed through the sequence turn `label` (inclusive)."""
+    snapshots = state_snapshots(workload)
+    if label in snapshots:
+        return snapshots[label]
+    return snapshots[workload['sequence'][-1]['label']] if workload['sequence'] else ({}, {})
 
 
 def summary_retention(workload, after_label, summary):

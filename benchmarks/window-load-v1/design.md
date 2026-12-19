@@ -94,7 +94,7 @@
 - 两边的窗口与压缩点已由 `qwen-agent` 设成同一档位。剩余差异：
   - 基础开销不同。
   - 触发计数口径不同：Codex 用本地估算，偏低；Claude Code 在阈值 ±100 内触发。
-- harness 版本取自 `tools/reviewer/harness_pins.py`，整个工作期间固定。
+- harness 版本取自 `tools/strata/harness_pins.py`，整个工作期间固定。
 
 ## 5. 排程与预热（U13）
 
@@ -102,7 +102,7 @@
   - 第 1 轮：a a a b b b
   - 第 2 轮：b b a a
   - 第 3 轮：a a b b
-  - 以此类推，`codex_workload.next_round(grouped=True)`。
+  - 以此类推，`codex_workload.next_round(sampled, round_number)`。
 - 试跑：每条件 1 个实例，206584 在前。
 - 块运行：
   1. 领一次租约，冷加载该档位。
@@ -118,7 +118,7 @@
 |---|---|
 | `tools/tuning/window_bank.py` | v2 负载：K/B/U 与检查点；每条事实只问一次的分配；精确计数的批次；`self_check`，含"每条事实只问一次""问过后不再出现"；按时间线推出原文标志；计算 E、C1、C2、M |
 | `tools/tuning/codex_workload.py` | `run_window`：逐回合 `codex exec resume`，问答回合穿插在批次中；`analyse_session`：压缩位置、保留原文、每回合回复与输入、时间线；`window_effect`、`ack_problems`；`run_window_block`：块运行；`claude-window` 子命令 |
-| `tools/reviewer/claude_headless.py` | Claude Code 逐回合对话模式：`drive_turns`、`run_turns`、`conversation_analysis`、`run_conversation` |
+| `tools/strata/claude_headless.py` | Claude Code 逐回合对话模式：`drive_turns`、`run_turns`、`conversation_analysis`、`run_conversation` |
 | `tools/tuning/sandbox_probe.py` | 无模型预检：`--window-replay`（Codex，`WindowMock`）；加 `--claude` 走 Claude Code（`AnthropicWindowMock`） |
 | `pilot-plan.json` | 试跑计划 |
 

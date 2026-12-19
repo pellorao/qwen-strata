@@ -60,24 +60,26 @@ def context(transcript):
     """The user's own requests and the latest tool calls with results, from the session transcript."""
     requests, calls, results = [], [], {}
     try:
-        lines = Path(transcript).read_text(encoding='utf-8').splitlines()
+        stream = Path(transcript).open(encoding='utf-8')
     except (OSError, TypeError):
-        lines = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        message = entry.get('message') or {}
-        content = message.get('content')
-        if entry.get('type') == 'user' and not entry.get('isMeta'):
-            for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get('type') == 'tool_result':
-                    results[block.get('tool_use_id')] = clip(text_of(block.get('content')) or block.get('content'))
-            if text_of(content).strip():
-                requests.append(clip(text_of(content)))
-        elif entry.get('type') == 'assistant' and isinstance(content, list):
-            calls += [b for b in content if isinstance(b, dict) and b.get('type') == 'tool_use']
+        return requests, []
+    with stream:
+        for line in stream:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            message = entry.get('message') or {}
+            content = message.get('content')
+            if entry.get('type') == 'user' and not entry.get('isMeta'):
+                for block in content if isinstance(content, list) else []:
+                    if isinstance(block, dict) and block.get('type') == 'tool_result':
+                        results[block.get('tool_use_id')] = clip(text_of(block.get('content')) or block.get('content'))
+                text = text_of(content)
+                if text.strip():
+                    requests.append(clip(text))
+            elif entry.get('type') == 'assistant' and isinstance(content, list):
+                calls.extend(b for b in content if isinstance(b, dict) and b.get('type') == 'tool_use')
     recent = [{'tool': c.get('name'), 'input': clip(c.get('input')), 'result': results.get(c.get('id'), '(none)')}
               for c in calls[-RECENT_CALLS:]]
     return requests, recent

@@ -91,7 +91,8 @@ class Controller:
 def usage_counts(raw):
     """Unknown counts stay unknown; input includes cached input in both APIs."""
     total = raw.get('input_tokens', raw.get('prompt_tokens'))
-    cached = raw.get('input_tokens_details', raw.get('prompt_tokens_details', {})).get('cached_tokens')
+    details = raw.get('input_tokens_details') if 'input_tokens_details' in raw else raw.get('prompt_tokens_details')
+    cached = details.get('cached_tokens') if isinstance(details, dict) else None
     output = raw.get('output_tokens', raw.get('completion_tokens'))
     if any(type(v) is not int or v < 0 for v in (total, cached, output)):
         return {'uncached_input': None, 'cached_input': None, 'output': output,

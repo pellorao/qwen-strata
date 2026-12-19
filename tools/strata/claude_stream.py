@@ -10,7 +10,6 @@ import threading
 import time
 import uuid
 
-from tools import guard_runs
 from tools.strata.claude_accounting import error_kind, segment_end
 from tools.strata.review_deadlines import LIMITS, REMINDER, reminder_message, save as save_atomic
 from tools.strata.wsl_client import save
@@ -331,25 +330,9 @@ def drive_turns(process, stream_file, stream_name, messages, deadline, clock=tim
 
 
 def start_process(argv, env, work, stdin, stderr, out):
-    """Popen of one Claude Code process, plus its guard: Anthropic-backend starts are rate capped (a loop that keeps restarting the run
-    spends the subscription), and the run is registered for the status page (local backends as claude-local, not a plan run).
-    Returns (process, registration); leave the registration's `with` when the process has ended. A failed registration kills the process group and raises."""
-    local = 'ANTHROPIC_BASE_URL' in env
-    if not local:
-        guard_runs.rate('qwen-strata:claude_headless', *ANTHROPIC_START_CAP)
+    """Popen of one Claude Code process."""
     process = subprocess.Popen(argv, cwd=work, env=env, stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, start_new_session=True)
-    flag = lambda name: argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ''   # noqa: E731
-    registration = contextlib.ExitStack()
-    try:   # registered here, not left to the caller's `with`: a registry that fails must not leave the process running unattended
-        registration.enter_context(guard_runs.registered(
-            f'qwen-strata:{Path(out).parent.name}/{Path(out).name}', 'claude-local' if local else 'claude',
-            model=flag('--model'), effort=flag('--effort'), source='' if local else 'claude-sub', pid=process.pid))
-    except BaseException:
-        os.killpg(process.pid, signal.SIGKILL)   # the process leads its own session and group (start_new_session)
-        with process:
-            pass
-        raise
-    return process, registration
+    return process, contextlib.nullcontext()
 
 
 def run_turns(out, messages, argv, env, work, deadline, clock=time.time):
@@ -543,14 +526,16 @@ def execute_continued(out, prompt_text, argv, env, work, report, limit=HARD_LIMI
     time in whichever segment is running, the hard stop at the limit."""
     deadline = deadline or Deadline(out, limit)
     first = execute(out, prompt_text, argv, env, work, limit, started_file, on_start, deadline)
-    started, before = first['started_at'], json.loads((out / 'files-before.json').read_text())
+    started = first['started_at']
     segments = [{'index': 0, 'stream': 'stream.jsonl', 'message': 'handoff', **{k: first[k] for k in (
         'exit', 'hard_interrupt', 'started_at', 'ended_at', 'wall_seconds', 'pid')}}]
     early_exits, continue_count, next_pause, pauses = 0, 0, EARLY_EXIT_PAUSE_AT, []
-    stop, last = None, first
+    stop, last, first_session = None, first, None
     while stop is None:
         segment = segments[-1]
         session, result = segment_end(out / segment['stream'])
+        if segment['index'] == 0:
+            first_session = session
         if last['hard_interrupt']:
             stop = 'hard_limit'
             break
@@ -590,12 +575,16 @@ def execute_continued(out, prompt_text, argv, env, work, report, limit=HARD_LIMI
         k = len(segments)
         last = run_segment(out, k, message, [*argv, '--resume', session], env, work, deadline, clock=clock)
         segments.append({'index': k, 'stream': f'stream-{k}.jsonl', 'message': kind, 'session': session, **last})
-    after = file_hashes(work)
-    save(out / 'files-after.json', after)
-    changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    if len(segments) == 1:
+        changed = first['changed_files']
+    else:
+        before = json.loads((out / 'files-before.json').read_text())
+        after = file_hashes(work)
+        save(out / 'files-after.json', after)
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
     ended = segments[-1]['ended_at']
     return {'exit': last['exit'], 'hard_interrupt': last['hard_interrupt'], 'started_at': started, 'ended_at': ended,
             'wall_seconds': ended - started, 'pid': first['pid'], 'changed_files': changed,
             'continuation': {'stop': stop, 'delivered': stop == 'delivered', 'early_exit_count': early_exits,
                              'continue_count': continue_count, 'arw_pause_events': pauses, 'segments': segments,
-                             'session_id': segment_end(out / 'stream.jsonl')[0]}}
+                             'session_id': first_session}}

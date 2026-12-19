@@ -87,13 +87,27 @@ def public_url(url):
         raise SearchError('Only public HTTP(S) URLs without credentials are supported.', 'invalid_url') from None
 
 
+_NETWORKS_CACHE = {}
+
+
 def allowed_networks(root=None):
     """Extra networks that count as allowed at connect time: `fetch_allow_networks` (list of CIDR) in
     config.local.json of the installation. Missing file or key means none; a malformed file fails closed."""
     path = Path(root or ROOT) / LOCAL_CONFIG
     try:
+        mtime = path.stat().st_mtime_ns
+    except FileNotFoundError:
+        _NETWORKS_CACHE.pop(path, None)
+        return ()
+    except OSError:
+        raise SearchError(f'{LOCAL_CONFIG} could not be read.', 'not_configured') from None
+    cached = _NETWORKS_CACHE.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    try:
         text = path.read_text(encoding='utf-8')
     except FileNotFoundError:
+        _NETWORKS_CACHE.pop(path, None)
         return ()
     except OSError:
         raise SearchError(f'{LOCAL_CONFIG} could not be read.', 'not_configured') from None
@@ -101,7 +115,9 @@ def allowed_networks(root=None):
         listed = json.loads(text).get('fetch_allow_networks', [])
         if not isinstance(listed, list) or not all(isinstance(item, str) for item in listed):
             raise ValueError
-        return tuple(ipaddress.ip_network(item) for item in listed)
+        networks = tuple(ipaddress.ip_network(item) for item in listed)
+        _NETWORKS_CACHE[path] = (mtime, networks)
+        return networks
     except (ValueError, TypeError, AttributeError):
         raise SearchError(f'{LOCAL_CONFIG} is invalid: fetch_allow_networks must be a list of CIDR networks.',
                           'not_configured') from None
@@ -157,9 +173,19 @@ class PublicHTTPHandler(urllib.request.HTTPHandler):
         return self.do_open(PublicHTTPConnection, request)
 
 
+_SSL_CONTEXT = None
+
+
+def _ssl_context():
+    global _SSL_CONTEXT
+    if _SSL_CONTEXT is None:
+        _SSL_CONTEXT = ssl.create_default_context()
+    return _SSL_CONTEXT
+
+
 class PublicHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, request):
-        return self.do_open(PublicHTTPSConnection, request, context=self._context or ssl.create_default_context())
+        return self.do_open(PublicHTTPSConnection, request, context=self._context or _ssl_context())
 
 
 def domain_allowed(url, domains):
@@ -234,12 +260,25 @@ def decoded(raw, headers):
     return body
 
 
+_OPENER = None
+_OPENER_BUILDER = None
+
+
+def _opener():
+    global _OPENER, _OPENER_BUILDER
+    builder = urllib.request.build_opener
+    if _OPENER is None or _OPENER_BUILDER is not builder:
+        # No proxy: the address check is only meaningful on the connection the page host itself receives.
+        _OPENER = builder(NoRedirect(), urllib.request.ProxyHandler({}),
+                          PublicHTTPHandler(), PublicHTTPSHandler())
+        _OPENER_BUILDER = builder
+    return _OPENER
+
+
 def fetch(url, headers, check=lambda: None):
     """GET with manual redirects; returns (final url, content type, body). Never retries."""
     deadline = time.monotonic() + TIMEOUT
-    # No proxy: the address check is only meaningful on the connection the page host itself receives.
-    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}),
-                                         PublicHTTPHandler(), PublicHTTPSHandler())
+    opener = _opener()
     keyed = 'X-Subscription-Token' in headers
     for _ in range(MAX_REDIRECTS + 1):
         check()
@@ -319,9 +358,10 @@ class BraveSearch:
                     continue
             except SearchError:
                 continue
-            _, text = page_text('\n'.join([row.get('description', '')] + (row.get('extra_snippets') or [])).encode(),
-                                'text/html')
-            title = page_text(str(row.get('title', '')).encode(), 'text/html')[1].replace('\n', ' ')
+            snippets = [row.get('description') or ''] + [
+                s for s in (row.get('extra_snippets') or []) if isinstance(s, str)]
+            _, text = page_text('\n'.join(snippets).encode(), 'text/html')
+            title = page_text(str(row.get('title') or '').encode(), 'text/html')[1].replace('\n', ' ')
             page = {'url': url, 'title': title[:500], 'text': text[:12000], 'indexed': True}
             self.pages.setdefault(url, page)
             results.append(page)
