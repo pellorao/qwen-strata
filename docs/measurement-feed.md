@@ -7,10 +7,10 @@ python3 scripts/wsl/finalize-stress-measurement \
   --binding <公开的批次绑定.json> \
   --scores <已结束的stress-sr-scores.json> \
   --speed <已结束的stress-speed-detail.txt> \
-  --output <projects根目录>/.tasks/qwen-strata/measurements.jsonl
+  --output <输出.jsonl>
 ```
 
-默认输出 `~/projects/.tasks/qwen-strata/measurements.jsonl`；测试必须指定临时输出。
+`--output` 为必填参数（测试与离线验证应指定临时或项目内路径）。
 
 ## 口径
 

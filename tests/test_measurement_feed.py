@@ -93,3 +93,16 @@ class MeasurementFeedTests(unittest.TestCase):
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.output.read_bytes(), original)
+
+    def test_output_path_is_explicitly_required(self):
+        binding_path = self.root / 'binding.json'
+        binding_path.write_text(json.dumps(self.binding))
+        command = [sys.executable, str(Path(__file__).resolve().parents[1] /
+                   'scripts/wsl/finalize-stress-measurement'),
+                   '--binding', str(binding_path), '--scores', str(self.scores),
+                   '--speed', str(self.speed)]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('--output', result.stderr)
+        with self.assertRaises(TypeError):
+            finalize(self.binding, self.scores, self.speed)
