@@ -183,6 +183,32 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(remaining, [Path(result['backup']).name])
             self.assertNotIn('deploy-20260101-000000-000000', remaining)
 
+    def test_local_path_returns_path_object(self):
+        converted = deploy.local_path('C:\\Users\\pello\\Strata')
+        self.assertIsInstance(converted, Path)
+        self.assertEqual(converted, Path('/mnt/c/Users/pello/Strata'))
+        self.assertEqual(converted / 'runtime/Strata/.venv',
+                         Path('/mnt/c/Users/pello/Strata/runtime/Strata/.venv'))
+
+    def test_deploy_uses_local_path_as_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_root = tmp_path / 'repo'
+            install_root = tmp_path / 'install'
+            (install_root / 'runtime/Strata/.venv').mkdir(parents=True)
+            (fake_root / 'README.md').parent.mkdir(parents=True, exist_ok=True)
+            (fake_root / 'README.md').write_text('manual\n')
+            host = {'installation_root': 'C:\\strata', 'frontend_url': 'http://127.0.0.1:1', 'models': ['IQ3_XXS']}
+            with patch.object(deploy, 'ROOT', fake_root), \
+                 patch.object(deploy, 'load_host', return_value=host), \
+                 patch('tools.ops.deployment_source.wsl_path', return_value=str(install_root)), \
+                 patch.object(deploy, 'deployment_files', return_value={'README.md': 'README.md'}), \
+                 patch.object(deploy, 'source_bytes', return_value=b'manual\n'), \
+                 patch.object(deploy, 'write_manifest'):
+                result = deploy.deploy(docs_only=True)
+            self.assertTrue(result['read_back_verified'])
+            self.assertEqual((install_root / 'README.md').read_text(), 'manual\n')
+
 
 if __name__ == '__main__':
     unittest.main()

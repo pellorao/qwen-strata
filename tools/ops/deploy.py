@@ -74,7 +74,7 @@ def sha(data):
 
 def local_path(windows):
     from tools.ops.deployment_source import wsl_path
-    return wsl_path(windows)
+    return Path(wsl_path(windows))
 
 
 NO_LISTENER = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN)
