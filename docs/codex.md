@@ -6,7 +6,7 @@
 
 对外模型及模型 ID：
 
-只对外提供一个模型（用户 2026-10-19），以 `config/installation.json` 的 `models` 为准；当前对外是 IQ3_XXS，请求模型 ID 为 `qwen3.8-flash-next-iq3_xxs`。`/model/start` 省略 `model` 即用它，其他量化（Q2_0、IQ2_XS 权重仍在，但不对外）返回 400。安装目录的 model catalog 也只列这一个。
+只对外提供一个模型（用户 2026-10-19），以 `config/installation.json` 的 `models` 为准；当前对外是 IQ3_XXS，请求模型 ID 为 `qwen3.8-flash-next-iq3_xxs`。`/model/start` 省略 `model` 即用它，其他量化（本机磁盘未保留 Q2_0、IQ2_XS 主权重，仅保留历史配置模板，不对外）返回 400。安装目录的 model catalog 也只列这一个。
 
 请求模型 ID 必须与实际加载量化一致，修改请求名称不会加载另一份模型。维护基线 = 本机唯一对外模型 + 部署默认值（B1，用户 2026-10-19）：high、思考8192、总输出24576，窗口与压缩阈值取该模型在部署配置中的首个上下文档位。原 Q2_0 运行基线文件已删除，历史内容用 `git show ff94f3c:config/maintenance-baseline.json` 查看。
 

@@ -1,0 +1,1618 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-26",
+  "topic": "iq3_s-maxprec-eval",
+  "strata_release": "v0.2.28",
+  "engine_version": "0.1.73",
+  "engine_build_id": "5fc48465d8f7+cuda13.0",
+  "repo_base_commit": "61b6036",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "vram_gib": 16,
+    "cuda_arch": "sm_89",
+    "cpu": "Intel Core i9-14900K",
+    "ram_gib": 64,
+    "os": "Windows native inference + WSL2 caller (memory=24GB, AutoPF expanded to 12.26 GiB, CommitLimit=75.95 GiB)"
+  },
+  "disk_audit": {
+    "q2_0_main_weights_present": false,
+    "iq2_xs_main_weights_present": false,
+    "iq3_xxs_installed": true,
+    "mtp_draft_intermediate_present": "data/mtp/mtp-q2_0.gguf (889 MB, MTP speculative draft head, not Q2_0 main model; retained)",
+    "upstream_qwen_family_quantizations": [
+      "Q2_0",
+      "IQ2_XS",
+      "IQ3_XXS",
+      "IQ3_S"
+    ],
+    "upstream_iq3_xs_or_q3_k_s_exists": false,
+    "unsloth_candidates_exceed_limits": [
+      "UD-IQ4_XS (93.7 GB, arena 59.5 GB)",
+      "UD-Q4_K_XL (111.3 GB, arena 77.0 GB)"
+    ]
+  },
+  "iq3_s_exploratory_artifact": {
+    "repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+    "revision": "ed59f92082b1e93c0e96d60a8b11aab089b52f09",
+    "shard_1": {
+      "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+      "bytes": 54817524224,
+      "sha256": "4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3",
+      "download_route": "Class A direct download (549.72 Mbps avg, 0 B VPN)",
+      "security_audit": {
+        "verdict": "pass",
+        "high": 0,
+        "medium": 0,
+        "info": 0,
+        "pass": 1
+      }
+    },
+    "shard_2": {
+      "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+      "bytes": 28800138432,
+      "sha256": "316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113",
+      "storage": "NTFS hardlink to installed IQ3_XXS shard 2 (0 B extra disk)"
+    },
+    "native_pack": {
+      "dense_bin_bytes": 1538035200,
+      "tensors_total": 1079,
+      "tensors_native": 302,
+      "extra_bin_tensors": 0,
+      "arena_gib": 1.43
+    },
+    "staging_relative_path": ".tmp/iq3_s-eval/",
+    "production_status": "staged_exploratory_only_pending_independent_review_and_arw_gate"
+  },
+  "measurement_config": {
+    "workload": "150K frozen mechanical workload (3600 records, 149,951 user tokens, 3 requests/run, 28 rows/request = 84 rows/run)",
+    "plan_a_engine_settings": {
+      "context_window": 206584,
+      "kv_resident": 20480,
+      "prefill": 8192,
+      "vram_reserve_mib": 512,
+      "resident_experts": true,
+      "pool_affinity": "auto",
+      "pool_workers": 0,
+      "adapt_async": 1,
+      "drafting": "mtp",
+      "spec": 4,
+      "spec_min_p": 0.9,
+      "ple_io": "direct",
+      "pcie_frac": null,
+      "STRATA_ROUTE_PRIOR": 1.5,
+      "STRATA_ROUTE_TAIL_SKIP": 7
+    },
+    "sampling": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "top_k": 20,
+      "reasoning_effort": "high",
+      "reasoning_budget_tokens": 8192,
+      "max_tokens": 24576
+    },
+    "prompt_binding": {
+      "startup_instructions_source_sha256": "5f9efc028c9e6a73ba23c52521312cb9c73ac4f848b0d1b2d82e6a526162449e",
+      "startup_instructions_loaded_sha256": "1cae169a1b1ebcafbd6b0562992d377c84a550f4cd8bea7184340cf033cd17f6",
+      "loop_prevention_enabled": false,
+      "compact_prompt_sha256": "3856cb62b26a0ab3a3b58c4e77d51a68119a0e11c3c44ec6d61d7e5dc59f42af"
+    },
+    "stage2a_interleaved_order": [
+      "iq3xxs-150k-r1",
+      "iq3s-150k-r1",
+      "iq3s-150k-r2",
+      "iq3xxs-150k-r2",
+      "iq3xxs-150k-r3",
+      "iq3s-150k-r3"
+    ]
+  },
+  "batches": {
+    "stage1_cold_wsl": [
+      {
+        "batch": "stage1_cold_wsl",
+        "label": "iq3s-150k-r1",
+        "condition": "iq3s-150k",
+        "repetition": 1,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.11,
+        "work_seconds": 261.62,
+        "read": 182104,
+        "reused": 268872,
+        "generated": 15427,
+        "engine_input_seconds": 133.475,
+        "engine_decode_seconds": 127.657,
+        "engine_input_tps": 1364.33,
+        "engine_output_tps": 120.85,
+        "task_input_tps": 696.05,
+        "task_output_tps": 58.97,
+        "passes": 3,
+        "total_reqs": 3,
+        "row_ok": 84,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 84
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 4151,
+          "free_mib_loaded": 542,
+          "commit_left_gib": 2.9
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 203816,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 2.9,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 278,
+          "avail_ram_min_gib": 0.0,
+          "avail_ram_p10_gib": 0.51,
+          "ws_max_gib": 42.88,
+          "priv_max_gib": 36.14,
+          "pf_delta": 29380154,
+          "vram_max_mib": 15568.9,
+          "gpu_temp_max_c": 47
+        },
+        "sys_read_gb": 123.08,
+        "proc_read_gb": 0.28,
+        "file_blobs": 26468,
+        "file_mb": 36951.8,
+        "ram_blobs": 46519,
+        "mtp_accept_rate": 0.949,
+        "mtp_accepted": 10271,
+        "mtp_offered": 10823,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 148.67,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 4178,
+            "prompt_ms": 116688.9,
+            "decode_ms": 31845.9,
+            "decode_tok_s": [
+              131.2
+            ],
+            "hit_rate": [
+              0.995
+            ],
+            "file_blobs": 5241,
+            "file_mb": 6692.2,
+            "sys_read_gb": 115.5
+          },
+          {
+            "id": "cached-calculation",
+            "pass": true,
+            "calls": 1,
+            "work_s": 39.58,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3826,
+            "prompt_ms": 8484.7,
+            "decode_ms": 30872.8,
+            "decode_tok_s": [
+              123.9
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 5729,
+            "file_mb": 8027.6,
+            "sys_read_gb": 2.56
+          },
+          {
+            "id": "cached-update",
+            "pass": true,
+            "calls": 1,
+            "work_s": 73.38,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 7423,
+            "prompt_ms": 8301.1,
+            "decode_ms": 64938.4,
+            "decode_tok_s": [
+              114.3
+            ],
+            "hit_rate": [
+              0.991
+            ],
+            "file_blobs": 15498,
+            "file_mb": 22232.0,
+            "sys_read_gb": 5.02
+          }
+        ]
+      }
+    ],
+    "stage2b_clean_single": [
+      {
+        "batch": "stage2b_clean_single",
+        "label": "iq3xxs-150k-r1",
+        "condition": "iq3xxs-150k",
+        "repetition": 1,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 27.63,
+        "work_seconds": 177.0,
+        "read": 182104,
+        "reused": 268872,
+        "generated": 14618,
+        "engine_input_seconds": 81.194,
+        "engine_decode_seconds": 95.532,
+        "engine_input_tps": 2242.83,
+        "engine_output_tps": 153.02,
+        "task_input_tps": 1028.85,
+        "task_output_tps": 82.59,
+        "passes": 1,
+        "total_reqs": 3,
+        "row_ok": 82,
+        "row_total": 84,
+        "row_classes": {
+          "same-label": 2,
+          "ok": 82
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 5093,
+          "free_mib_loaded": 546,
+          "commit_left_gib": 3.2
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 210242,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 3.2,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 188,
+          "avail_ram_min_gib": 7.48,
+          "avail_ram_p10_gib": 7.68,
+          "ws_max_gib": 40.57,
+          "priv_max_gib": 43.45,
+          "pf_delta": 5081310,
+          "vram_max_mib": 15564.9,
+          "gpu_temp_max_c": 48
+        },
+        "sys_read_gb": 34.43,
+        "proc_read_gb": 0.3,
+        "file_blobs": 5354,
+        "file_mb": 6524.6,
+        "ram_blobs": 36316,
+        "mtp_accept_rate": 0.9278,
+        "mtp_accepted": 9371,
+        "mtp_offered": 10100,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": false,
+            "calls": 1,
+            "work_s": 86.41,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3571,
+            "prompt_ms": 66099.0,
+            "decode_ms": 20210.4,
+            "decode_tok_s": [
+              176.7
+            ],
+            "hit_rate": [
+              0.995
+            ],
+            "file_blobs": 1273,
+            "file_mb": 1612.0,
+            "sys_read_gb": 30.81
+          },
+          {
+            "id": "cached-calculation",
+            "pass": true,
+            "calls": 1,
+            "work_s": 27.2,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3308,
+            "prompt_ms": 7608.1,
+            "decode_ms": 19500.5,
+            "decode_tok_s": [
+              169.6
+            ],
+            "hit_rate": [
+              0.996
+            ],
+            "file_blobs": 829,
+            "file_mb": 1165.2,
+            "sys_read_gb": 1.9
+          },
+          {
+            "id": "cached-update",
+            "pass": false,
+            "calls": 1,
+            "work_s": 63.4,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 7739,
+            "prompt_ms": 7486.5,
+            "decode_ms": 55822.0,
+            "decode_tok_s": [
+              138.6
+            ],
+            "hit_rate": [
+              0.993
+            ],
+            "file_blobs": 3252,
+            "file_mb": 3747.4,
+            "sys_read_gb": 1.72
+          }
+        ]
+      }
+    ],
+    "stage1b_clean_single": [
+      {
+        "batch": "stage1b_clean_single",
+        "label": "iq3s-150k-r1",
+        "condition": "iq3s-150k",
+        "repetition": 1,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.62,
+        "work_seconds": 190.21,
+        "read": 182123,
+        "reused": 427519,
+        "generated": 15333,
+        "engine_input_seconds": 87.054,
+        "engine_decode_seconds": 102.849,
+        "engine_input_tps": 2092.07,
+        "engine_output_tps": 149.08,
+        "task_input_tps": 957.49,
+        "task_output_tps": 80.61,
+        "passes": 3,
+        "total_reqs": 3,
+        "row_ok": 84,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 84
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 4151,
+          "free_mib_loaded": 542,
+          "commit_left_gib": 2.9
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 211755,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 2.9,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 203,
+          "avail_ram_min_gib": 1.34,
+          "avail_ram_p10_gib": 1.73,
+          "ws_max_gib": 49.34,
+          "priv_max_gib": 43.89,
+          "pf_delta": 7338656,
+          "vram_max_mib": 15557.7,
+          "gpu_temp_max_c": 49
+        },
+        "sys_read_gb": 50.39,
+        "proc_read_gb": 0.27,
+        "file_blobs": 14273,
+        "file_mb": 18685.4,
+        "ram_blobs": 56656,
+        "mtp_accept_rate": 0.9351,
+        "mtp_accepted": 10253,
+        "mtp_offered": 10965,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 93.8,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3780,
+            "prompt_ms": 71316.7,
+            "decode_ms": 22391.4,
+            "decode_tok_s": [
+              168.8
+            ],
+            "hit_rate": [
+              0.993
+            ],
+            "file_blobs": 2656,
+            "file_mb": 3655.7,
+            "sys_read_gb": 45.69
+          },
+          {
+            "id": "cached-calculation",
+            "pass": true,
+            "calls": 1,
+            "work_s": 25.72,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 2975,
+            "prompt_ms": 7737.8,
+            "decode_ms": 17877.3,
+            "decode_tok_s": [
+              166.4
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 2121,
+            "file_mb": 2946.1,
+            "sys_read_gb": 2.36
+          },
+          {
+            "id": "cached-update",
+            "pass": true,
+            "calls": 1,
+            "work_s": 70.69,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 8578,
+            "prompt_ms": 7998.3,
+            "decode_ms": 62580.8,
+            "decode_tok_s": [
+              137.1
+            ],
+            "hit_rate": [
+              0.988
+            ],
+            "file_blobs": 9496,
+            "file_mb": 12083.6,
+            "sys_read_gb": 2.33
+          }
+        ]
+      }
+    ],
+    "stage2a_interleaved": [
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3s-150k-r1",
+        "condition": "iq3s-150k",
+        "repetition": 1,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.1,
+        "work_seconds": 228.39,
+        "read": 182123,
+        "reused": 427519,
+        "generated": 17218,
+        "engine_input_seconds": 89.589,
+        "engine_decode_seconds": 138.466,
+        "engine_input_tps": 2032.87,
+        "engine_output_tps": 124.35,
+        "task_input_tps": 797.44,
+        "task_output_tps": 75.39,
+        "passes": 3,
+        "total_reqs": 3,
+        "row_ok": 84,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 84
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 4151,
+          "free_mib_loaded": 542,
+          "commit_left_gib": 2.8
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 208741,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 2.8,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 241,
+          "avail_ram_min_gib": 0.48,
+          "avail_ram_p10_gib": 0.71,
+          "ws_max_gib": 49.48,
+          "priv_max_gib": 43.28,
+          "pf_delta": 7650000,
+          "vram_max_mib": 15563.7,
+          "gpu_temp_max_c": 49
+        },
+        "sys_read_gb": 43.0,
+        "proc_read_gb": 0.31,
+        "file_blobs": 15542,
+        "file_mb": 20303.8,
+        "ram_blobs": 66842,
+        "mtp_accept_rate": 0.9269,
+        "mtp_accepted": 11274,
+        "mtp_offered": 12163,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 94.35,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3146,
+            "prompt_ms": 73126.8,
+            "decode_ms": 21129.4,
+            "decode_tok_s": [
+              148.9
+            ],
+            "hit_rate": [
+              0.992
+            ],
+            "file_blobs": 2479,
+            "file_mb": 3467.6,
+            "sys_read_gb": 38.07
+          },
+          {
+            "id": "cached-calculation",
+            "pass": true,
+            "calls": 1,
+            "work_s": 50.26,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 5494,
+            "prompt_ms": 8043.1,
+            "decode_ms": 42108.1,
+            "decode_tok_s": [
+              130.5
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 3274,
+            "file_mb": 4141.7,
+            "sys_read_gb": 2.35
+          },
+          {
+            "id": "cached-update",
+            "pass": true,
+            "calls": 1,
+            "work_s": 83.77,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 8578,
+            "prompt_ms": 8418.9,
+            "decode_ms": 75229.7,
+            "decode_tok_s": [
+              114.0
+            ],
+            "hit_rate": [
+              0.987
+            ],
+            "file_blobs": 9789,
+            "file_mb": 12694.5,
+            "sys_read_gb": 2.58
+          }
+        ]
+      },
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3s-150k-r2",
+        "condition": "iq3s-150k",
+        "repetition": 2,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 27.67,
+        "work_seconds": 195.96,
+        "read": 182123,
+        "reused": 427519,
+        "generated": 15914,
+        "engine_input_seconds": 84.864,
+        "engine_decode_seconds": 110.814,
+        "engine_input_tps": 2146.06,
+        "engine_output_tps": 143.61,
+        "task_input_tps": 929.4,
+        "task_output_tps": 81.21,
+        "passes": 2,
+        "total_reqs": 3,
+        "row_ok": 83,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 83,
+          "other": 1
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 4151,
+          "free_mib_loaded": 542,
+          "commit_left_gib": 2.9
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 206564,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 2.9,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 208,
+          "avail_ram_min_gib": 1.24,
+          "avail_ram_p10_gib": 1.73,
+          "ws_max_gib": 49.45,
+          "priv_max_gib": 43.87,
+          "pf_delta": 7450917,
+          "vram_max_mib": 15563.7,
+          "gpu_temp_max_c": 50
+        },
+        "sys_read_gb": 29.28,
+        "proc_read_gb": 0.31,
+        "file_blobs": 13393,
+        "file_mb": 17217.6,
+        "ram_blobs": 62530,
+        "mtp_accept_rate": 0.9334,
+        "mtp_accepted": 10369,
+        "mtp_offered": 11109,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 87.02,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3221,
+            "prompt_ms": 67065.1,
+            "decode_ms": 19869.0,
+            "decode_tok_s": [
+              162.1
+            ],
+            "hit_rate": [
+              0.992
+            ],
+            "file_blobs": 2388,
+            "file_mb": 3376.5,
+            "sys_read_gb": 24.73
+          },
+          {
+            "id": "cached-calculation",
+            "pass": false,
+            "calls": 1,
+            "work_s": 33.79,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 4115,
+            "prompt_ms": 7685.5,
+            "decode_ms": 26020.5,
+            "decode_tok_s": [
+              158.1
+            ],
+            "hit_rate": [
+              0.993
+            ],
+            "file_blobs": 2668,
+            "file_mb": 3367.6,
+            "sys_read_gb": 2.31
+          },
+          {
+            "id": "cached-update",
+            "pass": true,
+            "calls": 1,
+            "work_s": 75.15,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 8578,
+            "prompt_ms": 10113.2,
+            "decode_ms": 64924.9,
+            "decode_tok_s": [
+              132.1
+            ],
+            "hit_rate": [
+              0.988
+            ],
+            "file_blobs": 8337,
+            "file_mb": 10473.5,
+            "sys_read_gb": 2.25
+          }
+        ]
+      },
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3s-150k-r3",
+        "condition": "iq3s-150k",
+        "repetition": 3,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 25.64,
+        "work_seconds": 190.36,
+        "read": 182104,
+        "reused": 268872,
+        "generated": 14461,
+        "engine_input_seconds": 83.594,
+        "engine_decode_seconds": 106.473,
+        "engine_input_tps": 2178.43,
+        "engine_output_tps": 135.82,
+        "task_input_tps": 956.62,
+        "task_output_tps": 75.97,
+        "passes": 2,
+        "total_reqs": 3,
+        "row_ok": 83,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 83,
+          "same-label": 1
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 4151,
+          "free_mib_loaded": 542,
+          "commit_left_gib": 2.8
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 208291,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 2.8,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 206,
+          "avail_ram_min_gib": 0.18,
+          "avail_ram_p10_gib": 0.82,
+          "ws_max_gib": 48.79,
+          "priv_max_gib": 43.65,
+          "pf_delta": 7556650,
+          "vram_max_mib": 15557.7,
+          "gpu_temp_max_c": 50
+        },
+        "sys_read_gb": 43.54,
+        "proc_read_gb": 0.3,
+        "file_blobs": 12553,
+        "file_mb": 17151.5,
+        "ram_blobs": 55662,
+        "mtp_accept_rate": 0.9361,
+        "mtp_accepted": 9463,
+        "mtp_offered": 10109,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 91.86,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3485,
+            "prompt_ms": 68402.0,
+            "decode_ms": 23372.9,
+            "decode_tok_s": [
+              149.1
+            ],
+            "hit_rate": [
+              0.993
+            ],
+            "file_blobs": 2402,
+            "file_mb": 3458.0,
+            "sys_read_gb": 37.04
+          },
+          {
+            "id": "cached-calculation",
+            "pass": true,
+            "calls": 1,
+            "work_s": 29.35,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3437,
+            "prompt_ms": 7581.7,
+            "decode_ms": 21660.2,
+            "decode_tok_s": [
+              158.7
+            ],
+            "hit_rate": [
+              0.993
+            ],
+            "file_blobs": 2359,
+            "file_mb": 3335.0,
+            "sys_read_gb": 2.25
+          },
+          {
+            "id": "cached-update",
+            "pass": false,
+            "calls": 1,
+            "work_s": 69.15,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 7539,
+            "prompt_ms": 7609.8,
+            "decode_ms": 61439.8,
+            "decode_tok_s": [
+              122.7
+            ],
+            "hit_rate": [
+              0.989
+            ],
+            "file_blobs": 7792,
+            "file_mb": 10358.5,
+            "sys_read_gb": 4.25
+          }
+        ]
+      },
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3xxs-150k-r1",
+        "condition": "iq3xxs-150k",
+        "repetition": 1,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.75,
+        "work_seconds": 179.45,
+        "read": 182123,
+        "reused": 427519,
+        "generated": 14688,
+        "engine_input_seconds": 80.896,
+        "engine_decode_seconds": 98.203,
+        "engine_input_tps": 2251.32,
+        "engine_output_tps": 149.57,
+        "task_input_tps": 1014.92,
+        "task_output_tps": 81.85,
+        "passes": 1,
+        "total_reqs": 3,
+        "row_ok": 82,
+        "row_total": 84,
+        "row_classes": {
+          "ok": 82,
+          "other": 1,
+          "same-label": 1
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 5093,
+          "free_mib_loaded": 546,
+          "commit_left_gib": 3.0
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 207667,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 3.0,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 191,
+          "avail_ram_min_gib": 7.66,
+          "avail_ram_p10_gib": 7.75,
+          "ws_max_gib": 40.47,
+          "priv_max_gib": 43.99,
+          "pf_delta": 5000620,
+          "vram_max_mib": 15555.7,
+          "gpu_temp_max_c": 50
+        },
+        "sys_read_gb": 30.93,
+        "proc_read_gb": 0.28,
+        "file_blobs": 4716,
+        "file_mb": 6009.9,
+        "ram_blobs": 32259,
+        "mtp_accept_rate": 0.9332,
+        "mtp_accepted": 9658,
+        "mtp_offered": 10349,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": true,
+            "calls": 1,
+            "work_s": 85.37,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3035,
+            "prompt_ms": 65536.0,
+            "decode_ms": 19745.6,
+            "decode_tok_s": [
+              153.7
+            ],
+            "hit_rate": [
+              0.995
+            ],
+            "file_blobs": 1099,
+            "file_mb": 1549.7,
+            "sys_read_gb": 27.58
+          },
+          {
+            "id": "cached-calculation",
+            "pass": false,
+            "calls": 1,
+            "work_s": 25.66,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3075,
+            "prompt_ms": 7817.7,
+            "decode_ms": 17687.8,
+            "decode_tok_s": [
+              173.8
+            ],
+            "hit_rate": [
+              0.997
+            ],
+            "file_blobs": 622,
+            "file_mb": 916.5,
+            "sys_read_gb": 1.63
+          },
+          {
+            "id": "cached-update",
+            "pass": false,
+            "calls": 1,
+            "work_s": 68.41,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 8578,
+            "prompt_ms": 7541.1,
+            "decode_ms": 60768.4,
+            "decode_tok_s": [
+              141.2
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 2995,
+            "file_mb": 3543.7,
+            "sys_read_gb": 1.72
+          }
+        ]
+      },
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3xxs-150k-r2",
+        "condition": "iq3xxs-150k",
+        "repetition": 2,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.58,
+        "work_seconds": 149.26,
+        "read": 182104,
+        "reused": 268872,
+        "generated": 11837,
+        "engine_input_seconds": 77.8,
+        "engine_decode_seconds": 71.198,
+        "engine_input_tps": 2340.67,
+        "engine_output_tps": 166.25,
+        "task_input_tps": 1220.03,
+        "task_output_tps": 79.3,
+        "passes": 1,
+        "total_reqs": 3,
+        "row_ok": 81,
+        "row_total": 84,
+        "row_classes": {
+          "same-label": 2,
+          "ok": 81,
+          "other": 1
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 5093,
+          "free_mib_loaded": 546,
+          "commit_left_gib": 3.0
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 211428,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 3.0,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 160,
+          "avail_ram_min_gib": 9.82,
+          "avail_ram_p10_gib": 9.91,
+          "ws_max_gib": 40.27,
+          "priv_max_gib": 42.84,
+          "pf_delta": 5179674,
+          "vram_max_mib": 15553.7,
+          "gpu_temp_max_c": 51
+        },
+        "sys_read_gb": 32.9,
+        "proc_read_gb": 0.22,
+        "file_blobs": 3909,
+        "file_mb": 5167.5,
+        "ram_blobs": 23638,
+        "mtp_accept_rate": 0.94,
+        "mtp_accepted": 8070,
+        "mtp_offered": 8585,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": false,
+            "calls": 1,
+            "work_s": 82.26,
+            "row_ok": 26,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3227,
+            "prompt_ms": 63552.7,
+            "decode_ms": 18614.1,
+            "decode_tok_s": [
+              173.4
+            ],
+            "hit_rate": [
+              0.995
+            ],
+            "file_blobs": 1135,
+            "file_mb": 1614.2,
+            "sys_read_gb": 30.44
+          },
+          {
+            "id": "cached-calculation",
+            "pass": false,
+            "calls": 1,
+            "work_s": 24.4,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3031,
+            "prompt_ms": 7110.0,
+            "decode_ms": 17197.7,
+            "decode_tok_s": [
+              176.2
+            ],
+            "hit_rate": [
+              0.997
+            ],
+            "file_blobs": 787,
+            "file_mb": 1093.2,
+            "sys_read_gb": 1.62
+          },
+          {
+            "id": "cached-update",
+            "pass": true,
+            "calls": 1,
+            "work_s": 42.61,
+            "row_ok": 28,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 5579,
+            "prompt_ms": 7137.5,
+            "decode_ms": 35385.6,
+            "decode_tok_s": [
+              157.7
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 1987,
+            "file_mb": 2460.1,
+            "sys_read_gb": 0.84
+          }
+        ]
+      },
+      {
+        "batch": "stage2a_interleaved",
+        "label": "iq3xxs-150k-r3",
+        "condition": "iq3xxs-150k",
+        "repetition": 3,
+        "status": "closed-valid-observation",
+        "ownership_returned": true,
+        "load_seconds": 26.62,
+        "work_seconds": 165.53,
+        "read": 182104,
+        "reused": 268872,
+        "generated": 14477,
+        "engine_input_seconds": 74.579,
+        "engine_decode_seconds": 90.682,
+        "engine_input_tps": 2441.76,
+        "engine_output_tps": 159.65,
+        "task_input_tps": 1100.12,
+        "task_output_tps": 87.46,
+        "passes": 0,
+        "total_reqs": 3,
+        "row_ok": 80,
+        "row_total": 84,
+        "row_classes": {
+          "same-label": 2,
+          "ok": 80,
+          "other": 2
+        },
+        "kv_facts": {
+          "kv_resident_cells": 20480,
+          "kv_total_cells": 206584,
+          "kv_pinned_gib": 2.44,
+          "expert_slots": 5093,
+          "free_mib_loaded": 546,
+          "commit_left_gib": 3.0
+        },
+        "load_facts": {
+          "ple_probe_rows_per_s": 204380,
+          "ple_switched_to_mmap": false,
+          "large_pages_refused": false,
+          "commit_left_gib": 3.0,
+          "load_gib_per_s": null
+        },
+        "telemetry": {
+          "samples": 176,
+          "avail_ram_min_gib": 9.52,
+          "avail_ram_p10_gib": 9.69,
+          "ws_max_gib": 40.52,
+          "priv_max_gib": 43.86,
+          "pf_delta": 4972810,
+          "vram_max_mib": 15553.7,
+          "gpu_temp_max_c": 50
+        },
+        "sys_read_gb": 18.98,
+        "proc_read_gb": 0.26,
+        "file_blobs": 4899,
+        "file_mb": 6127.3,
+        "ram_blobs": 31302,
+        "mtp_accept_rate": 0.9377,
+        "mtp_accepted": 9553,
+        "mtp_offered": 10188,
+        "per_req": [
+          {
+            "id": "initial-extraction",
+            "pass": false,
+            "calls": 1,
+            "work_s": 81.08,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 150254,
+            "reused": 0,
+            "generated": 3603,
+            "prompt_ms": 60496.0,
+            "decode_ms": 20494.0,
+            "decode_tok_s": [
+              175.8
+            ],
+            "hit_rate": [
+              0.995
+            ],
+            "file_blobs": 1315,
+            "file_mb": 1606.2,
+            "sys_read_gb": 16.27
+          },
+          {
+            "id": "cached-calculation",
+            "pass": false,
+            "calls": 1,
+            "work_s": 25.65,
+            "row_ok": 27,
+            "row_total": 28,
+            "prompt_read": 15830,
+            "reused": 134436,
+            "generated": 3203,
+            "prompt_ms": 7004.2,
+            "decode_ms": 18556.4,
+            "decode_tok_s": [
+              172.6
+            ],
+            "hit_rate": [
+              0.997
+            ],
+            "file_blobs": 689,
+            "file_mb": 1050.8,
+            "sys_read_gb": 1.62
+          },
+          {
+            "id": "cached-update",
+            "pass": false,
+            "calls": 1,
+            "work_s": 58.8,
+            "row_ok": 26,
+            "row_total": 28,
+            "prompt_read": 16020,
+            "reused": 134436,
+            "generated": 7671,
+            "prompt_ms": 7079.3,
+            "decode_ms": 51632.3,
+            "decode_tok_s": [
+              148.6
+            ],
+            "hit_rate": [
+              0.994
+            ],
+            "file_blobs": 2895,
+            "file_mb": 3470.3,
+            "sys_read_gb": 1.08
+          }
+        ]
+      }
+    ]
+  },
+  "stage2a_by_condition": {
+    "iq3s-150k": {
+      "n": 3,
+      "load_seconds": {
+        "mean": 26.47,
+        "sd": 1.06,
+        "min": 25.64,
+        "max": 27.67,
+        "n": 3
+      },
+      "work_seconds": {
+        "mean": 204.9,
+        "sd": 20.53,
+        "min": 190.36,
+        "max": 228.39,
+        "n": 3
+      },
+      "engine_input_tps": {
+        "mean": 2119.12,
+        "sd": 76.43,
+        "min": 2032.87,
+        "max": 2178.43,
+        "n": 3
+      },
+      "engine_output_tps": {
+        "mean": 134.59,
+        "sd": 9.69,
+        "min": 124.35,
+        "max": 143.61,
+        "n": 3
+      },
+      "task_input_tps": {
+        "mean": 894.49,
+        "sd": 85.14,
+        "min": 797.44,
+        "max": 956.62,
+        "n": 3
+      },
+      "task_output_tps": {
+        "mean": 77.52,
+        "sd": 3.21,
+        "min": 75.39,
+        "max": 81.21,
+        "n": 3
+      },
+      "sys_read_gb": {
+        "mean": 38.61,
+        "sd": 8.08,
+        "min": 29.28,
+        "max": 43.54,
+        "n": 3
+      },
+      "file_mb": {
+        "mean": 18224.3,
+        "sd": 1801.2,
+        "min": 17151.5,
+        "max": 20303.8,
+        "n": 3
+      },
+      "totals": {
+        "read": 546350,
+        "reused": 1123910,
+        "generated": 47593,
+        "work_seconds": 614.71,
+        "engine_input_seconds": 258.047,
+        "engine_decode_seconds": 355.753,
+        "mtp_accepted": 31106,
+        "mtp_offered": 33381,
+        "mtp_accept_rate": 0.9318
+      },
+      "aggregate_rates": {
+        "engine_input_tps": 2117.25,
+        "engine_output_tps": 133.78,
+        "task_input_tps": 888.79,
+        "task_output_tps": 77.42
+      },
+      "req_passes": "7/9",
+      "row_passes": "250/252"
+    },
+    "iq3xxs-150k": {
+      "n": 3,
+      "load_seconds": {
+        "mean": 26.65,
+        "sd": 0.09,
+        "min": 26.58,
+        "max": 26.75,
+        "n": 3
+      },
+      "work_seconds": {
+        "mean": 164.75,
+        "sd": 15.11,
+        "min": 149.26,
+        "max": 179.45,
+        "n": 3
+      },
+      "engine_input_tps": {
+        "mean": 2344.58,
+        "sd": 95.28,
+        "min": 2251.32,
+        "max": 2441.76,
+        "n": 3
+      },
+      "engine_output_tps": {
+        "mean": 158.49,
+        "sd": 8.4,
+        "min": 149.57,
+        "max": 166.25,
+        "n": 3
+      },
+      "task_input_tps": {
+        "mean": 1111.69,
+        "sd": 103.04,
+        "min": 1014.92,
+        "max": 1220.03,
+        "n": 3
+      },
+      "task_output_tps": {
+        "mean": 82.87,
+        "sd": 4.17,
+        "min": 79.3,
+        "max": 87.46,
+        "n": 3
+      },
+      "sys_read_gb": {
+        "mean": 27.6,
+        "sd": 7.53,
+        "min": 18.98,
+        "max": 32.9,
+        "n": 3
+      },
+      "file_mb": {
+        "mean": 5768.23,
+        "sd": 523.55,
+        "min": 5167.5,
+        "max": 6127.3,
+        "n": 3
+      },
+      "totals": {
+        "read": 546331,
+        "reused": 965263,
+        "generated": 41002,
+        "work_seconds": 494.24,
+        "engine_input_seconds": 233.275,
+        "engine_decode_seconds": 260.083,
+        "mtp_accepted": 27281,
+        "mtp_offered": 29122,
+        "mtp_accept_rate": 0.9368
+      },
+      "aggregate_rates": {
+        "engine_input_tps": 2342.0,
+        "engine_output_tps": 157.65,
+        "task_input_tps": 1105.4,
+        "task_output_tps": 82.96
+      },
+      "req_passes": "2/9",
+      "row_passes": "243/252"
+    }
+  },
+  "stage2a_paired": {
+    "engine_input_tps": {
+      "diffs": [
+        -218.45,
+        -194.61,
+        -263.33
+      ],
+      "pcts": [
+        -9.7,
+        -8.31,
+        -10.78
+      ],
+      "mean_diff": -225.46,
+      "sd_diff": 34.89,
+      "ci95_half": 86.68,
+      "iq3s_higher": 0,
+      "iq3xxs_higher": 3,
+      "ties": 0
+    },
+    "engine_output_tps": {
+      "diffs": [
+        -25.22,
+        -22.64,
+        -23.83
+      ],
+      "pcts": [
+        -16.86,
+        -13.62,
+        -14.93
+      ],
+      "mean_diff": -23.9,
+      "sd_diff": 1.29,
+      "ci95_half": 3.21,
+      "iq3s_higher": 0,
+      "iq3xxs_higher": 3,
+      "ties": 0
+    },
+    "task_input_tps": {
+      "diffs": [
+        -217.48,
+        -290.63,
+        -143.5
+      ],
+      "pcts": [
+        -21.43,
+        -23.82,
+        -13.04
+      ],
+      "mean_diff": -217.2,
+      "sd_diff": 73.57,
+      "ci95_half": 182.75,
+      "iq3s_higher": 0,
+      "iq3xxs_higher": 3,
+      "ties": 0
+    },
+    "task_output_tps": {
+      "diffs": [
+        -6.46,
+        1.91,
+        -11.49
+      ],
+      "pcts": [
+        -7.89,
+        2.41,
+        -13.14
+      ],
+      "mean_diff": -5.35,
+      "sd_diff": 6.77,
+      "ci95_half": 16.82,
+      "iq3s_higher": 1,
+      "iq3xxs_higher": 2,
+      "ties": 0
+    },
+    "work_seconds": {
+      "diffs": [
+        48.94,
+        46.7,
+        24.83
+      ],
+      "pcts": [
+        27.27,
+        31.29,
+        15.0
+      ],
+      "mean_diff": 40.16,
+      "sd_diff": 13.32,
+      "ci95_half": 33.09,
+      "iq3s_higher": 3,
+      "iq3xxs_higher": 0,
+      "ties": 0
+    },
+    "load_seconds": {
+      "diffs": [
+        -0.65,
+        1.09,
+        -0.98
+      ],
+      "pcts": [
+        -2.43,
+        4.1,
+        -3.68
+      ],
+      "mean_diff": -0.18,
+      "sd_diff": 1.11,
+      "ci95_half": 2.76,
+      "iq3s_higher": 1,
+      "iq3xxs_higher": 2,
+      "ties": 0
+    },
+    "sys_read_gb": {
+      "diffs": [
+        12.07,
+        -3.62,
+        24.56
+      ],
+      "pcts": [
+        39.02,
+        -11.0,
+        129.4
+      ],
+      "mean_diff": 11.0,
+      "sd_diff": 14.12,
+      "ci95_half": 35.08,
+      "iq3s_higher": 2,
+      "iq3xxs_higher": 1,
+      "ties": 0
+    },
+    "file_mb": {
+      "diffs": [
+        14293.9,
+        12050.1,
+        11024.2
+      ],
+      "pcts": [
+        237.84,
+        233.19,
+        179.92
+      ],
+      "mean_diff": 12456.07,
+      "sd_diff": 1672.23,
+      "ci95_half": 4154.04,
+      "iq3s_higher": 3,
+      "iq3xxs_higher": 0,
+      "ties": 0
+    },
+    "case_row_ok_n9": {
+      "diffs": [
+        0,
+        1,
+        1,
+        2,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "mean_diff": 0.778,
+      "sd_diff": 0.667,
+      "ci95_half": 0.512,
+      "wins_iq3s": 6,
+      "wins_iq3xxs": 0,
+      "ties": 3
+    },
+    "case_pass_n9": {
+      "diffs": [
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        1,
+        0
+      ],
+      "mean_diff": 0.556,
+      "sd_diff": 0.527,
+      "ci95_half": 0.405,
+      "wins_iq3s": 5,
+      "wins_iq3xxs": 0,
+      "ties": 4
+    }
+  },
+  "governance_outcome": {
+    "production_default_changed": false,
+    "iq3_xxs_deleted": false,
+    "iq3_s_staged_retained": true,
+    "reason": "IQ3_S runs stably at 150K with intact 20480 KV and raises mechanical 150K exactness from 2/9 (243/252 rows) to 7/9 (250/252 rows, 95% CI > 0), but reduces aggregate engine decode speed by 15.1% (133.78 vs 157.65 tok/s) and tightens physical RAM free floor to 0.18-1.24 GiB (vs 7.66-9.82 GiB). Per AGENTS.md Hard Constraint 1, switching the sole production quantization and deleting IQ3_XXS requires ARW Spec Readiness high-difficulty capability verification plus independent same-tier agent review, queued as follow-up."
+  }
+}
