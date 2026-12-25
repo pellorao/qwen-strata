@@ -2,6 +2,10 @@
 
 2026-10-30 起的新完成项写在这里。此前共用的历史保存在[旧工作记录](../work-history.md)。
 
+## 2026-12-26
+
+- 完成本机低精度权重盘点与 `IQ3_S` 150K 高压交错评估（Strata `v0.2.28` / 引擎 `0.1.73`，`n=3`）：核实磁盘无未用 `Q2_0`/`IQ2_XS` 主模型权重（仅装 `IQ3_XXS`；`data/mtp/mtp-q2_0.gguf` 为 MTP 草稿头中间文件）；`IQ3_S` 在 150K 下 `KV 20480` 不降格、请求精确通过率 `7/9`（行精确 `250/252`）高于 `IQ3_XXS` 的 `2/9`（`243/252`），但引擎解码总量比降 15.1%（`133.78` 对 `157.65 tok/s`）且物理空闲内存最低降至 `0.18–1.24 GiB`（对比 `7.66–9.82 GiB`）；保持 `IQ3_XXS` 生产默认不变，`IQ3_S` 探索文件暂留安装目录 `.tmp/iq3_s-eval/` 待 ARW Spec Readiness 与独立复核，同步修正文档中旧 12 GB 机残留的 `Q2_0`/`IQ2_XS` 在盘表述；见[评估报告](../../reports/v0.2.28/iq3_s-maxprec-eval/summary.md)。
+
 ## 2026-11-28
 
 - 升级到 Strata `v0.2.23`（引擎 `0.1.70`，commit `4560d037`），保留 `v0.2.22` 备份（`.tmp/maintenance-backups/release-backup-20261128-093409-912513`），核对 `MODEL_CARD_SAMPLING["qwen4exp"]` 与 `requirements.txt` 未变、`STRATA_ROUTE_PRIOR=1.5`/`STRATA_ROUTE_TAIL_SKIP=7`、MTP 草稿器（`Q2_0 S2`）、启动提示 SHA 与 `config/frontend.json` 一致，通过 Codex `X1` 隔离冒烟（读写沙盒两次均正常归还租约；本机未装 `claude` CLI）；见[升级报告](../../reports/v0.2.23/upgrade.md)。
