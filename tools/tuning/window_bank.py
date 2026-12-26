@@ -433,35 +433,43 @@ def score(workload, replies, timeline=None, weights=None):
     return result
 
 
+def _apply_turn(turn, keys, state):
+    """Apply one non-question sequence turn to `keys` and `state` in place."""
+    if turn['kind'] == 'questions':
+        return
+    for line in turn['text'].splitlines():
+        if turn['kind'] == 'opening' and re.match(r'K\d{2} \| ', line):
+            ident, rest = line.split(' | ', 1)
+            keys[ident] = rest.split(' = ', 1)[1].replace(' ' + MARK, '')
+        elif ' | owner=' in line:
+            ident, *pairs = line.split(' | ')
+            state[ident] = dict(p.split('=', 1) for p in pairs)
+        elif re.match(r'UPDATE K\d{2} = ', line):
+            ident, value = line[len('UPDATE '):].split(' = ', 1)
+            keys[ident] = value.replace(' ' + MARK, '')
+        elif line.startswith('UPDATE '):
+            _, ident, pair = line.split(' ', 2)
+            field, value = pair.split('=', 1)
+            state[ident][field] = value
+
+
 def state_snapshots(workload):
     """Precompute (keys, state) snapshots after every sequence turn label."""
     state, keys, snapshots = {}, {}, {}
     for s in workload['sequence']:
-        if s['kind'] != 'questions':
-            for line in s['text'].splitlines():
-                if s['kind'] == 'opening' and re.match(r'K\d{2} \| ', line):
-                    ident, rest = line.split(' | ', 1)
-                    keys[ident] = rest.split(' = ', 1)[1].replace(' ' + MARK, '')
-                elif ' | owner=' in line:
-                    ident, *pairs = line.split(' | ')
-                    state[ident] = dict(p.split('=', 1) for p in pairs)
-                elif re.match(r'UPDATE K\d{2} = ', line):
-                    ident, value = line[len('UPDATE '):].split(' = ', 1)
-                    keys[ident] = value.replace(' ' + MARK, '')
-                elif line.startswith('UPDATE '):
-                    _, ident, pair = line.split(' ', 2)
-                    field, value = pair.split('=', 1)
-                    state[ident][field] = value
+        _apply_turn(s, keys, state)
         snapshots[s['label']] = (dict(keys), {k: dict(v) for k, v in state.items()})
     return snapshots
 
 
 def state_through(workload, label):
     """(key values, record fields) as replayed through the sequence turn `label` (inclusive)."""
-    snapshots = state_snapshots(workload)
-    if label in snapshots:
-        return snapshots[label]
-    return snapshots[workload['sequence'][-1]['label']] if workload['sequence'] else ({}, {})
+    state, keys = {}, {}
+    for s in workload['sequence']:
+        _apply_turn(s, keys, state)
+        if s['label'] == label:
+            break
+    return keys, state
 
 
 def summary_retention(workload, after_label, summary):

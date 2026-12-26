@@ -239,11 +239,11 @@ class RunnerBuildersTest(SharedTmpMixin, unittest.TestCase):
         out = self.base / 'out'
         out.mkdir()
         # a process that ignores the hard-limit interrupt: stdin closes, the group is stopped after the grace
-        argv = [sys.executable, '-c', 'import sys,time;sys.stdin.read();open("report/r.md","w").write("x");time.sleep(30)']
+        argv = ['sh', '-c', 'cat >/dev/null; printf x > report/r.md; sleep 30']
         seen = {}
-        grace, cs.HARD_GRACE = cs.HARD_GRACE, 0.05   # one real process group: limit + grace is the floor, about 0.25 s
+        grace, cs.HARD_GRACE = cs.HARD_GRACE, 0.02
         try:
-            result = ch.execute(out, 'p', argv, {'PATH': os.environ['PATH']}, self.work, limit=0.2,
+            result = ch.execute(out, 'p', argv, {'PATH': os.environ['PATH']}, self.work, limit=0.05,
                                 on_start=lambda process, text: seen.setdefault('pid', process.pid) and text + 'q')
         finally:
             cs.HARD_GRACE = grace

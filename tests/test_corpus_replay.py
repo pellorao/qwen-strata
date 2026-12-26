@@ -13,6 +13,7 @@ load = functools.cache(_load)  # three tests read the same frozen corpus; they o
 
 class SplitTests(unittest.TestCase):
     def test_split_partitions_traces_and_groups(self):
+        # >100 ms: parses the full 6.2 MB SHA-bound gzipped corpus across development, validation, and whole splits
         development, validation, whole = load('development'), load('validation'), load(None)
         traces = lambda part: {o.trace_id for o in part[0]}
         self.assertFalse(traces(development) & traces(validation))
@@ -30,6 +31,7 @@ class SplitTests(unittest.TestCase):
                                  side[trace['trace_id']])
 
     def test_companions_join_their_occurrence(self):
+        # >100 ms: unpacks and SHA-verifies the 6.2 MB gzipped corpus once before checking companion bindings
         review = json.loads((CORPUS / 'occurrence-companions.json').read_text())
         groups = {g.id: g for g in load(None)[1]}
         for d in review['decisions']:

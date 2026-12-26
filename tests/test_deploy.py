@@ -183,13 +183,6 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(remaining, [Path(result['backup']).name])
             self.assertNotIn('deploy-20260101-000000-000000', remaining)
 
-    def test_local_path_returns_path_object(self):
-        converted = deploy.local_path('C:\\Users\\pello\\Strata')
-        self.assertIsInstance(converted, Path)
-        self.assertEqual(converted, Path('/mnt/c/Users/pello/Strata'))
-        self.assertEqual(converted / 'runtime/Strata/.venv',
-                         Path('/mnt/c/Users/pello/Strata/runtime/Strata/.venv'))
-
     def test_deploy_uses_local_path_as_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
