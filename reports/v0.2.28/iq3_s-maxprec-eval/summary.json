@@ -1612,7 +1612,9 @@
   "governance_outcome": {
     "production_default_changed": false,
     "iq3_xxs_deleted": false,
-    "iq3_s_staged_retained": true,
-    "reason": "IQ3_S runs stably at 150K with intact 20480 KV and raises mechanical 150K exactness from 2/9 (243/252 rows) to 7/9 (250/252 rows, 95% CI > 0), but reduces aggregate engine decode speed by 15.1% (133.78 vs 157.65 tok/s) and tightens physical RAM free floor to 0.18-1.24 GiB (vs 7.66-9.82 GiB). Per AGENTS.md Hard Constraint 1, switching the sole production quantization and deleting IQ3_XXS requires ARW Spec Readiness high-difficulty capability verification plus independent same-tier agent review, queued as follow-up."
+    "iq3_s_staged_retained": false,
+    "iq3_s_rejected": true,
+    "iq3_xxs_locked_coexist_cap": true,
+    "reason": "IQ3_S runs at 150K with intact 20480 KV and higher mechanical exactness, but reduces aggregate engine decode speed by 15.1% (133.78 vs 157.65 tok/s) and exhausts host physical RAM (0.18-1.24 GiB free on clean host, 0.00 GiB with WSL page cache expansion, causing severe paging thrash). Per 2026-12-26 coexistence stability decision, IQ3_S is formally rejected, ARW Spec Readiness cutover review is cancelled, IQ3_XXS is locked as the 64 GB RAM coexistence ceiling (no re-fetching IQ3_S on 64 GB RAM), and .tmp/iq3_s-eval/ has been cleaned."
   }
 }

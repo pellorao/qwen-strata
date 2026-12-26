@@ -191,7 +191,7 @@
 - [IQ3_XXS 页面](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/ed59f92082b1e93c0e96d60a8b11aab089b52f09/IQ3_XXS)
 - [IQ3_S 页面](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/ed59f92082b1e93c0e96d60a8b11aab089b52f09/IQ3_S)
 
-IQ3_XXS 已下载、安装并作为当前唯一对外生产模型。IQ3_S 已完成探索下载、SHA256 与安全审计校验，并完成 150K 高压交错评估（第一片 `Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf` `54,817,524,224` 字节，SHA256 `4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3`；第二片 `28,800,138,432` 字节硬链接复用 `IQ3_XXS` 同内容分片），暂存于安装目录 `.tmp/iq3_s-eval/`，未入生产目录、待 ARW Spec Readiness 与独立同档位复核后决定采用或清理，见[IQ3_S 评估报告](../reports/v0.2.28/iq3_s-maxprec-eval/summary.md)与[模型资源与取舍](tuning.md#模型量化)。
+IQ3_XXS 已下载、安装并作为当前唯一对外生产模型。IQ3_S 已完成探索下载、SHA256 与安全审计校验（第一片 `Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf` `54,817,524,224` 字节，SHA256 `4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3`；第二片 `28,800,138,432` 字节硬链接复用 `IQ3_XXS` 同内容分片）及 150K 高压交错评估；因与 WSL 并发共存时物理空闲内存跌至 `0.00–1.24 GiB` 并引发严重换页抖动，已按共存稳定性裁决正式否决并删除 `.tmp/iq3_s-eval/` 暂存文件，锁定 `IQ3_XXS` 为本机 64 GB RAM 稳态共存上限（禁止在 64 GB RAM 配置下重复拉取 `IQ3_S`），见[IQ3_S 评估报告](../reports/v0.2.28/iq3_s-maxprec-eval/summary.md)与[模型资源与取舍](tuning.md#模型量化)。
 
 ## MTP 与依赖
 
@@ -205,7 +205,7 @@ IQ3_XXS 已下载、安装并作为当前唯一对外生产模型。IQ3_S 已完
 
 四个GGUF的上游校验已完成：先前下载后计算的整文件SHA256，与新获取的固定revision公开LFS SHA256全部一致，当前文件大小也一致。仅获取元数据，没有下载模型。初始preparation-manifest的“未上游对照”是当时状态，当前以gguf-upstream-integrity.json补充证据为准；不篡改旧阶段原始报告。
 
-IQ3_XXS 第一片 47,039,860,096 字节（约 43.81 GiB）；第二片 28,800,138,432 字节，与同 revision 各量化分片 2 上游 LFS SHA 一致。IQ3_S 探索第一片 54,817,524,224 字节（约 51.05 GiB），第二片硬链接复用 `IQ3_XXS` 同内容分片；资源测量见[IQ3_S 评估报告](../reports/v0.2.28/iq3_s-maxprec-eval/summary.md)与[调优记录](tuning.md)。
+IQ3_XXS 第一片 47,039,860,096 字节（约 43.81 GiB）；第二片 28,800,138,432 字节，与同 revision 各量化分片 2 上游 LFS SHA 一致。IQ3_S 探索第一片 54,817,524,224 字节（约 51.05 GiB），第二片曾硬链接复用 `IQ3_XXS` 同内容分片（现已按共存稳定性裁决停用并清理，磁盘不保留 `IQ3_S`）；资源测量见[IQ3_S 评估报告](../reports/v0.2.28/iq3_s-maxprec-eval/summary.md)与[调优记录](tuning.md)。
 
 
 历史 IQ3 下载记录（已完成）：[固定revision下载](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/resolve/ed59f92082b1e93c0e96d60a8b11aab089b52f09/IQ3_XXS/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf?download=true)。约43.81GiB。用户已下载并通过验收。第2片复用已校验的同内容分片；源码/引擎/MTP不新增下载。
