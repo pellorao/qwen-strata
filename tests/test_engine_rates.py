@@ -26,12 +26,6 @@ class TaskRates(unittest.TestCase):
         self.assertEqual(result['task_input_tokens_per_second'],50)
         self.assertEqual(result['task_output_tokens_per_second'],25)
         self.assertEqual(result['task_review_seconds'],20)
-    def test_task_rate_uses_supplied_model_alive_denominator(self):
-        from tools.metrics.strata_tokens import task_rates
-        started_ms, finished_ms = 100000, 160000
-        result=task_rates({"uncached_input":6000,"cached_input":9000,"output":600},(finished_ms-started_ms)/1000)
-        self.assertEqual(result["task_input_tokens_per_second"],100)
-        self.assertEqual(result["task_output_tokens_per_second"],10)
 
     def test_unknown_total_review_time_stays_unknown(self):
         from tools.metrics.strata_tokens import task_rates

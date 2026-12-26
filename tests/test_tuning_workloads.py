@@ -265,10 +265,11 @@ class CodexWorkloadTest(unittest.TestCase):
         self.assertEqual(codex_workload.toml_value({':minimal': 'read', 'x': ['a']}), '{":minimal" = "read", "x" = ["a"]}')
 
     def test_hard_limit_kills_the_whole_process_group(self):
+        # >100 ms: exercises real process-group kill under codex_workload.run_limited (0.1 s timeout floor)
         with tempfile.TemporaryDirectory() as tmp:
             script = 'sleep 60 & echo $! > child.pid; wait'
             with open(Path(tmp) / 'log', 'w') as out:
-                code = codex_workload.run_limited(['sh', '-c', script], '', out, tmp, None, 0.15)  # real group kill: the limit is the floor
+                code = codex_workload.run_limited(['sh', '-c', script], '', out, tmp, None, 0.1)
             self.assertEqual(code, 'timeout')
             child = int((Path(tmp) / 'child.pid').read_text())
             for _ in range(500):
