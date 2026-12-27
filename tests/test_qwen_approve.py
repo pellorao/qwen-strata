@@ -52,6 +52,7 @@ class ApproveTests(unittest.TestCase):
 
     def tearDown(self):
         self.server.shutdown()
+        self.server.server_close()
         self.dir.cleanup()
 
     def run_hook(self, event):

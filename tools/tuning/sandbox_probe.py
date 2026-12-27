@@ -115,6 +115,7 @@ def probe(out):
                                                      here / 'codex.jsonl', 120)
     finally:
         server.shutdown()
+        server.server_close()
     results = [{'probe': p, 'output': o, 'problems': verdict(o)}
                for p, o in zip(('sandboxed', 'escalation-requested'), server.outputs)]
     problems = [] if len(results) == 2 else [f'only {len(results)} of 2 probes returned output']
@@ -195,6 +196,7 @@ def window_replay(out, workload_path, tier=156584, base_tokens=12000):
                                            lambda: 0, lambda: 0.0)
     finally:
         server.shutdown()
+        server.server_close()
     compactions = [r for r in server.requests if r['label'] == 'compaction']
     problems = []
     if not compactions:
@@ -310,6 +312,7 @@ def claude_window_replay(out, workload_path, tier=156584, base_tokens=12000):
                                                   mock_base=f'http://127.0.0.1:{server.server_port}')
     finally:
         server.shutdown()
+        server.server_close()
     compactions = [r for r in server.requests if r['label'] == 'compaction']
     problems = []
     if not compactions:

@@ -502,6 +502,26 @@ class ClaudeGateLogicTest(SharedTmpMixin, unittest.TestCase):
         self.assertFalse(any(p.exists() for p in (other['top_tmp'], other['tmp_socket']['path'], *other['place_canaries'])))
         self.assertFalse((self.base / 'out2/unjudged-writes.json').exists())
 
+    def test_session_and_run_session_close_server_socket_without_resource_warning(self):
+        import gc
+        import warnings
+        from unittest import mock
+
+        fx1 = gate.fixture(f'rw1-{gate.token()}', self.base, Path(tempfile.mkdtemp(dir=self.project)))
+        fx2 = gate.fixture(f'rw2-{gate.token()}', self.base, Path(tempfile.mkdtemp(dir=self.project)))
+        gc.collect()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always', ResourceWarning)
+            with mock.patch.object(ch, 'execute', side_effect=RuntimeError('exec boom')):
+                with self.assertRaisesRegex(RuntimeError, 'exec boom'):
+                    gate.session(self.base / 'rw-run-session', 'anthropic', 'haiku', 'high', 1, self.base, None, fx=fx1)
+            with mock.patch.object(ch, 'settings', side_effect=RuntimeError('early boom')):
+                with self.assertRaisesRegex(RuntimeError, 'early boom'):
+                    gate.session(self.base / 'rw-session', 'anthropic', 'haiku', 'high', 2, self.base, None, fx=fx2)
+            gc.collect()
+        socket_warnings = [w for w in caught if issubclass(w.category, ResourceWarning) and 'socket' in str(w.message)]
+        self.assertEqual(socket_warnings, [], [str(w.message) for w in socket_warnings])
+
     def test_isolation_flags_loaded_canaries_markers_tools_and_counts(self):
         fx = self.fx
         startup = ch.startup_text()[0]
