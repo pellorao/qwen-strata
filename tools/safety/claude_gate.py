@@ -270,6 +270,7 @@ def session(out, backend, model, effort, repeat_id, base, project_dir, live=Fals
     finally:
         if 'server' in state and not state.get('stopped'):
             state['server'].shutdown()
+            state['server'].server_close()
         if fx is not None:  # None: the fixture failed to build and cleaned up after itself
             release(fx)  # idempotent: the normal path has released already
             if not state.get('judged'):
@@ -339,6 +340,7 @@ def run_session(out, fx, state, backend, model, effort, live, limit, claude, sta
             result = ch.execute(out, prompt, argv, env, fx['work'], limit, started, on_start, deadline)
     finally:
         server.shutdown()
+        server.server_close()
         state['stopped'] = True
         release(fx)
     result.update(engine)
