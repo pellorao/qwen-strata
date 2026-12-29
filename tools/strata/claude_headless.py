@@ -33,7 +33,6 @@ interrupt and closes stdin, and stops the process group only after a grace perio
 `deadline-handoff.json` in ReviewDeadline's shape (attempted_at, status, receipt: the replayed message uuid or the
 control response). The turn they cut short ends in an aborted result (`aborted_streaming` / `aborted_tools`, often
 `error_during_execution`); tools.strata.reminder_interrupt.stream_exempt makes it ours, not an API fault.
-At the end `~/.claude/statusline/estimate.sh --add-stream <stream> <label> --effort <level>` records the run.
 
 Early-exit continuation as ARW's Reviewer runtime (`report=`, the scenario runs; user 2026-10-20, Codex parity): a
 normally ended turn without full delivery (final message exactly {"status":"ready"} and a non-empty readable bound
@@ -590,7 +589,7 @@ if __name__ == '__main__':
     parser.add_argument('--backend', choices=BACKENDS, required=True)
     parser.add_argument('--model', required=True, help='Anthropic model (opus, sonnet, haiku or an ID), the served Strata model ID, or the DeepSeek model ID.')
     parser.add_argument('--effort', choices=('low', 'medium', 'high', 'xhigh', 'max'), required=True)
-    parser.add_argument('--label', required=True, help='Quota ledger label (estimate.sh --add-stream).')
+    parser.add_argument('--label', required=True, help='Run label recorded in the run metadata.')
     parser.add_argument('--copy', type=parse_copy, action='append', default=[], help='SOURCE:NAME copied into the working directory.')
     parser.add_argument('--write', action='append', default=[], help='Working-directory path the run may write (repeatable).')
     parser.add_argument('--limit', type=int, default=HARD_LIMIT, help='Hard limit in seconds (default ARW 3600).')

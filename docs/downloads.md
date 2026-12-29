@@ -1,6 +1,6 @@
 # 下载与恢复清单
 
-本机已于 2026-12-06 升级至 Strata v0.2.28（通用引擎 `0.1.73`，`config/artifacts/strata-release.json` 提交 `a17ece0`）；`IQ3_XXS` 方案 A 150K 与 ARW Spec Readiness 最近一次正式门控基线仍为 2026-11-28 的 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。后续升级待办见所在机器的状态页。下载按 [AGENTS.md](../AGENTS.md#hard-constraints) 与总层规则执行（预计写入或下载 ≥ 100 MB 须先经审批），来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
+本机已于 2026-12-06 升级至 Strata v0.2.28（通用引擎 `0.1.73`，`config/artifacts/strata-release.json` 提交 `a17ece0`）；`IQ3_XXS` 方案 A 150K 与 ARW Spec Readiness 最近一次正式门控基线仍为 2026-11-28 的 v0.2.23（引擎 0.1.70），见[升级报告](../reports/v0.2.23/upgrade.md)及[150K 与 SR 复验报告](../reports/v0.2.23/verify-150k-sr.md)；前一版 v0.2.22（引擎 0.1.69，2026-11-26 装）的完整安装目录备份保留于 `.tmp/maintenance-backups/release-backup-20261128-093409-912513` 供回退。下载按 [AGENTS.md](../AGENTS.md#hard-constraints) 与总层规则执行（预计写入或下载 ≥ 100 MB 须先经审批），来源与校验由工程维护。以下链接供恢复及后续升级核对。`artifacts/` 只保留最新版和前一个版本（前一版用于无法修复时回退）；更早的版本只保留下面的来源、大小和 SHA，需要时重新下载核对（用户 2026-10-14）。
 
 探索下载的候选模型、分词器和配套文件统一放工程`.tmp/`；仅在确认需要采用后才进入`artifacts/`。工程长期保留公共来源、固定版本、大小、SHA及必要结果，临时缓存位置不表示已采用或已部署；清空临时目录后重新下载／准备。此规则同时适用于助手和提供给用户的探索下载路径。
 

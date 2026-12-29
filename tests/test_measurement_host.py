@@ -122,4 +122,9 @@ class MeasurementHostTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 host.profile_sha256('IQ3_XXS')
 
+    def test_local_path_uses_wsl_path_without_subprocess(self):
+        from tools.ops.measurement_host import local_path
+        with patch('tools.ops.measurement_host.subprocess.check_output', side_effect=AssertionError('no subprocess')):
+            self.assertEqual(local_path(r'C:\strata'), Path('/mnt/c/strata'))
+
 if __name__=='__main__':unittest.main()
