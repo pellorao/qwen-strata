@@ -8,13 +8,13 @@ import subprocess
 
 from tools.ops.controller_client import Controller
 from src.model_process import ENGINE_EXE_PARTS, model_slug
-from tools.ops.deployment_source import load_host, model_configuration, source_bytes
+from tools.ops.deployment_source import load_host, model_configuration, source_bytes, wsl_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def local_path(windows):
-    return Path(subprocess.check_output(['wslpath', '-u', str(windows)], text=True).strip())
+    return Path(wsl_path(windows))
 
 
 ENGINE_ENVIRONMENT = '''import json,sys,os
